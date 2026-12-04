@@ -4,11 +4,12 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Star } from 'lucide-react'
 import { api, formatDate, type Space } from '../api'
-import { ErrorBox, SpaceIcon, Spinner, useMe } from '../ui'
+import { ErrorBox, SpaceIcon, Spinner, useFeatures, useMe } from '../ui'
 import CreateSpaceDialog from '../components/CreateSpaceDialog'
 
 export default function SpacesPage() {
   const me = useMe()
+  const features = useFeatures()
   const [q, setQ] = useState('')
   const [create, setCreate] = useState(false)
   const spaces = useQuery({ queryKey: ['spaces'], queryFn: () => api.get<Space[]>('/spaces') })
@@ -19,6 +20,7 @@ export default function SpacesPage() {
   const archived = useQuery({ queryKey: ['spaces', 'archived'], queryFn: () => api.get<Space[]>('/spaces?archived=true'), enabled: kind === 'archived' })
   const qc = useQueryClient()
   const signedIn = !!me.data?.user
+  const canCreateSpace = features.memberSpaceCreation === true
   const toggleStar = async (s: Space) => {
     await (s.starred ? api.del(`/spaces/${s.key}/star`) : api.put(`/spaces/${s.key}/star`))
     qc.setQueryData<Space[]>(['spaces'], (old) => old?.map((x) => (x.id === s.id ? { ...x, starred: !s.starred } : x)))
@@ -47,7 +49,7 @@ export default function SpacesPage() {
       <div className="row">
         <h1 style={{ margin: 0 }}>{t('Spaces')}</h1>
         <span className="spacer" />
-        {me.data?.user && me.data.user.role !== 'guest' && (
+        {canCreateSpace && (
           <button className="btn btn-primary" onClick={() => setCreate(true)}>
             <Plus size={15} />{' '}{t('Create space')}</button>
         )}
@@ -126,7 +128,7 @@ export default function SpacesPage() {
         </tbody>
         ))}
       </table>
-      {create && <CreateSpaceDialog onClose={() => setCreate(false)} />}
+      {create && canCreateSpace && <CreateSpaceDialog onClose={() => setCreate(false)} />}
     </div>
   )
 }

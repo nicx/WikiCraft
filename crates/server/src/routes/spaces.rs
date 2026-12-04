@@ -245,11 +245,16 @@ pub async fn clean_new_space_defaults(state: &AppState, ws: Uuid, v: &Value) -> 
     Ok(d)
 }
 
-/// Creates a space with an empty home page.
-pub async fn create(State(state): State<AppState>, CurrentUser(user): CurrentUser, Json(req): Json<CreateSpace>) -> ApiResult<(StatusCode, Json<SpaceRow>)> {
-    if user.is_guest() {
+async fn require_space_creation(state: &AppState, user: &crate::auth::User) -> ApiResult<()> {
+    if user.is_guest() || (!user.is_admin() && !crate::routes::share::switch_on(state, user.workspace_id, "memberSpaceCreation").await?) {
         return Err(ApiError::Forbidden);
     }
+    Ok(())
+}
+
+/// Creates a space with an empty home page.
+pub async fn create(State(state): State<AppState>, CurrentUser(user): CurrentUser, Json(req): Json<CreateSpace>) -> ApiResult<(StatusCode, Json<SpaceRow>)> {
+    require_space_creation(&state, &user).await?;
     let key = validate_key(&req.key)?;
     let name = req.name.trim();
     if name.is_empty() {
@@ -351,9 +356,7 @@ pub async fn copy(
     Path(key): Path<String>,
     Json(req): Json<CopySpace>,
 ) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
-    if user.is_guest() {
-        return Err(ApiError::Forbidden);
-    }
+    require_space_creation(&state, &user).await?;
     let p = Principal::load(&state, Some(user.clone())).await?;
     let (src, role) = load_space(&state, &p, &key).await?;
     if role < Role::Admin {
@@ -541,6 +544,7 @@ pub async fn create_my_space(State(state): State<AppState>, CurrentUser(user): C
     {
         return Ok((StatusCode::OK, Json(row)));
     }
+    require_space_creation(&state, &user).await?;
     if !allowed {
         return Err(ApiError::bad("personal spaces are turned off on this wiki"));
     }

@@ -37,6 +37,8 @@ export default function Layout() {
   const spaces = useQuery({ queryKey: ['spaces'], queryFn: () => api.get<Space[]>('/spaces') })
   const favorites = useQuery({ queryKey: ['favorites'], queryFn: () => api.get<{ id: string; title: string }[]>('/favorites'), enabled: !!user })
   const current = spaces.data?.find((s) => s.key.toLowerCase() === spaceKey?.toLowerCase())
+  const canCreateSpace = features.memberSpaceCreation === true
+  const personalSpace = user && spaces.data?.find((s) => s.personalOwnerId === user.id)
 
   // inside a space, its own accent colour (Space settings → Look) replaces the workspace's
   const spaceAccent = current?.look?.accentColor
@@ -94,7 +96,7 @@ export default function Layout() {
           },
         ]
       : []),
-    ...(user && user.role !== 'guest' ? [{ id: 'create-space', label: t('Create space'), keywords: t('new add'), icon: <LayoutGrid size={14} />, run: () => setCreateSpace(true) }] : []),
+    ...(canCreateSpace ? [{ id: 'create-space', label: t('Create space'), keywords: t('new add'), icon: <LayoutGrid size={14} />, run: () => setCreateSpace(true) }] : []),
     { id: 'home', label: t('Go to Home'), keywords: t('dashboard recent'), icon: <HomeIcon size={14} />, run: () => nav('/') },
     { id: 'spaces', label: t('Go to Spaces'), keywords: t('directory all'), icon: <LayoutGrid size={14} />, run: () => nav('/spaces') },
     { id: 'people', label: t('Go to People'), keywords: t('directory colleagues team profile'), icon: <Users size={14} />, run: () => nav('/people') },
@@ -151,12 +153,12 @@ export default function Layout() {
                     <div className="mi-desc">{user.email}</div>
                   </div>
                 </div>
-                {user.role !== 'guest' && features.personalSpaces !== false && (
+                {user.role !== 'guest' && features.personalSpaces !== false && (personalSpace || canCreateSpace) && (
                   <div
                     className="menu-item"
                     onClick={async () => {
                       setUserMenu(false)
-                      const s = await api.post<{ key: string }>('/me/space')
+                      const s = personalSpace ?? await api.post<{ key: string }>('/me/space')
                       nav(`/spaces/${encodeURIComponent(s.key)}`)
                     }}
                   >
@@ -253,7 +255,7 @@ export default function Layout() {
               </>
             )}
             <div className="sidebar-section">{t('Spaces')}{' '}<span className="spacer" />
-              {user && user.role !== 'guest' && (
+              {canCreateSpace && (
                 <button className="icon-btn" style={{ width: 22, height: 22 }} title={t('Create space')} onClick={() => setCreateSpace(true)}>
                   <Plus size={14} />
                 </button>
@@ -277,7 +279,7 @@ export default function Layout() {
           <ShortcutsDialog />
       </main>
       {search && <SearchPalette onClose={() => setSearch(false)} actions={paletteActions} />}
-      {createSpace && <CreateSpaceDialog onClose={() => setCreateSpace(false)} />}
+      {createSpace && canCreateSpace && <CreateSpaceDialog onClose={() => setCreateSpace(false)} />}
       {createPage && current && <TemplatePicker spaceKey={current.key} onClose={() => setCreatePage(false)} />}
     </div>
   )
