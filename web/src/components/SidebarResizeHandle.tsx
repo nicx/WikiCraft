@@ -53,7 +53,7 @@ export default function SidebarResizeHandle() {
         if (!event.isPrimary || event.button !== 0) return
         event.preventDefault()
         const target = event.currentTarget
-        target.focus({ preventScroll: true })
+        target.blur()
         target.setPointerCapture(event.pointerId)
         drag.current = { x: event.clientX, width, direction: getComputedStyle(target).direction === 'rtl' ? -1 : 1 }
         setDragging(true)

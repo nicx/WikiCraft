@@ -187,7 +187,8 @@ table.list tr:hover td { background: var(--bg-soft); }
 .search-trigger:hover { border-color: var(--border-strong); }
 .sidebar { border-inline-end: 1px solid var(--border); background: var(--bg-sidebar); overflow-y: auto; padding: 10px 8px 24px; display: flex; flex-direction: column; gap: 2px; }
 .sidebar-resize { position: absolute; grid-area: 2 / 1 / 3 / 2; inset-block: 0; inset-inline-end: -4px; width: 9px; z-index: 6; cursor: col-resize; touch-action: none; }
-.sidebar-resize:is(:hover, :focus-visible, .dragging)::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 3px; width: 2px; background: var(--accent); }
+.sidebar-resize:is(:hover, :focus-visible, .dragging)::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 3px; width: 2px; background: var(--border-strong); }
+.sidebar-resize:is(:focus-visible, .dragging)::before { background: var(--accent); }
 .shell:has(.sidebar-resize.dragging) { cursor: col-resize; user-select: none; }
 .main { overflow-y: auto; position: relative; }
 .nav-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; color: var(--text-soft); cursor: pointer; text-decoration: none; font-weight: 500; }
