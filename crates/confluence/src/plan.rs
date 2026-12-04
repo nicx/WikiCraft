@@ -107,10 +107,26 @@ pub struct PagePlan {
     pub view_restrictions: Vec<(Option<String>, Option<String>)>,
     pub edit_restrictions: Vec<(Option<String>, Option<String>)>,
     pub page_status: Option<String>,
+    /// None when the export does not declare a recognized page width.
+    pub full_width: Option<bool>,
     /// user keys of people watching the page
     pub watchers: Vec<String>,
     /// user keys of people who marked the page as favourite
     pub favourited_by: Vec<String>,
+}
+
+fn page_width(export: &Export, content: &Content) -> Option<bool> {
+    // Published pages may also carry an unpublished draft with a different appearance.
+    let appearance = if content.status == ContentStatus::Draft { "content-appearance-draft" } else { "content-appearance-published" };
+    [appearance, "contentAppearance"].into_iter().find_map(|key| {
+        let value = export.property(&content.id, key)?.trim();
+        // Cloud custom properties are JSON strings; the legacy property is plain text.
+        match serde_json::from_str::<&str>(value).unwrap_or(value) {
+            "full-width" | "max" => Some(true),
+            "default" => Some(false),
+            _ => None,
+        }
+    })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -592,6 +608,7 @@ impl<'e> Planner<'e> {
                     view_restrictions: view,
                     edit_restrictions: edit,
                     page_status: ex.property(&c.id, "status").map(String::from),
+                    full_width: matches!(kind, NodeKind::Page | NodeKind::BlogPost).then(|| page_width(ex, c)).flatten(),
                     watchers: people(&watchers, Some(&c.id)),
                     favourited_by: people(&favourites, Some(&c.id)),
                 }
