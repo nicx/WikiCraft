@@ -264,6 +264,81 @@ test('comments and search', async ({ browser }) => {
   await ctx.close()
 })
 
+test('a commenter anchors a thread without editing the page', async ({ browser }) => {
+  const ownerContext = await browser.newContext({ storageState: ownerState, baseURL: test.info().project.use.baseURL })
+  const commenterAccount = { name: 'Casey Commenter', email: 'casey@e2e.test', password: 'comment-test-123' }
+  const headers = { 'X-Wikicraft': '1' }
+  const original = 'Read the selected phrase in its original paragraph.'
+  const phrase = 'selected phrase'
+  const request = ownerContext.request
+  expect((await request.post('/api/users', { headers, data: { ...commenterAccount, role: 'member' } })).status()).toBe(201)
+  expect((await request.post('/api/spaces', { headers, data: { key: 'INLINE', name: 'Inline comments', defaultRole: 'commenter' } })).status()).toBe(201)
+  const response = await request.post('/api/pages', { headers, data: { spaceKey: 'INLINE', title: 'A page to discuss', markdown: original } })
+  expect(response.status()).toBe(201)
+  const { id } = await response.json()
+  const path = `/pages/${id}`
+  const page = await login(browser, commenterAccount)
+  const before = await (await page.request.get(`/api${path}`)).json()
+  expect(before.access).toMatchObject({ comment: true, edit: false })
+  await page.goto(path)
+  await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'false')
+  const paragraph = page.locator('.ProseMirror p').filter({ hasText: original })
+  const [start, end] = await paragraph.evaluate((element, text) => {
+    const node = element.firstChild!
+    const from = node.textContent!.indexOf(text)
+    return [from, from + text.length].map((offset) => {
+      const range = document.createRange()
+      range.setStart(node, offset)
+      range.collapse(true)
+      const rect = range.getBoundingClientRect()
+      return { x: rect.x, y: rect.y + rect.height / 2 }
+    })
+  }, phrase)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(end.x, end.y, { steps: 8 })
+  await page.mouse.up()
+  await page.getByTitle('Comment', { exact: true }).click()
+  const panel = page.locator('.side-panel')
+  await expect(panel.locator('.c-quote')).toHaveText(phrase)
+  await panel.getByPlaceholder('Add an inline comment…').fill('Can we clarify this?')
+  await panel.getByRole('button', { name: 'Comment', exact: true }).click()
+  const anchor = page.locator('.ProseMirror [data-inline-comment]')
+  await expect(anchor).toHaveText(phrase)
+  await page.reload()
+  await expect(anchor).toHaveText(phrase)
+  await anchor.click()
+  const thread = panel.locator('.comment.focused')
+  await expect(thread).toContainText('Can we clarify this?')
+  await thread.getByRole('button', { name: 'Reply', exact: true }).click()
+  await thread.getByPlaceholder('Reply…').fill('Yes, let’s discuss.')
+  await thread.getByRole('button', { name: 'Comment', exact: true }).click()
+  await expect(thread).toContainText('Yes, let’s discuss.')
+  await thread.getByTitle('Resolve', { exact: true }).click()
+  await expect(anchor).toHaveClass(/resolved/)
+  await panel.getByRole('radio', { name: /^Resolved/ }).click()
+  await panel.getByTitle('Reopen', { exact: true }).click()
+  await expect(anchor).not.toHaveClass(/resolved/)
+  const after = await (await page.request.get(`/api${path}`)).json()
+  expect(after.content).toEqual(before.content)
+  expect(after.version).toEqual(before.version)
+
+  const owner = await ownerContext.newPage()
+  await owner.goto(path)
+  await expect(owner.locator('.ProseMirror [data-inline-comment]')).toHaveText(phrase)
+  const edit = owner.getByRole('button', { name: 'Edit', exact: true })
+  if (await edit.isVisible()) await edit.click()
+  await owner.locator('.ProseMirror[contenteditable=true] p').click()
+  await owner.keyboard.press('Home')
+  await owner.keyboard.insertText('Intro sentence. ')
+  await expect(page.locator('.ProseMirror')).toContainText('Intro sentence.')
+  await expect(anchor).toHaveText(phrase)
+  await page.reload()
+  await expect(anchor).toHaveText(phrase)
+  await page.context().close()
+  await ownerContext.close()
+})
+
 test('a public link shows the page without an account', async ({ browser }) => {
   const ctx = await browser.newContext({ storageState: ownerState })
   const page = await ctx.newPage()

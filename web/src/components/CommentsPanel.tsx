@@ -2,7 +2,7 @@ import { t as tr } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, RotateCcw, Trash2, X, MessageSquare, ThumbsUp, Pencil, ImagePlus } from 'lucide-react'
-import { api, can, formatDate, type Comment, type Page, type PmNode } from '../api'
+import { api, can, formatDate, type Comment, type InlineComment, type Page, type PmNode } from '../api'
 import { Avatar, useMe, useToast } from '../ui'
 
 /** An image in a comment: this wiki's attachments are shown; anything else stays a link (no
@@ -148,6 +148,8 @@ function Composer({ pageId, placeholder, onSubmit, autoFocus, onCancel, initial,
     try {
       await onSubmit(text)
       setText('')
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
@@ -236,7 +238,7 @@ function Composer({ pageId, placeholder, onSubmit, autoFocus, onCancel, initial,
   )
 }
 
-export default function CommentsPanel({ page, focus, pending, onPendingDone, onClose }: { page: Page; focus: string | null; pending: { text: string; apply: (id: string) => void } | null; onPendingDone: () => void; onClose: () => void }) {
+export default function CommentsPanel({ page, focus, pending, onPendingDone, onClearFocus, onClose }: { page: Page; focus: string | null; pending: InlineComment | null; onPendingDone: () => void; onClearFocus: () => void; onClose: () => void }) {
   const qc = useQueryClient()
   const me = useMe()
   const [filter, setFilter] = useState<'open' | 'resolved' | 'mine' | 'all'>('open')
@@ -245,12 +247,9 @@ export default function CommentsPanel({ page, focus, pending, onPendingDone, onC
   const comments = useQuery({ queryKey: ['comments', page.id], queryFn: () => api.get<Comment[]>(`/pages/${page.id}/comments`) })
   const refresh = () => qc.invalidateQueries({ queryKey: ['comments', page.id] })
 
-  useEffect(() => {
-    if (focus) document.getElementById(`comment-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }, [focus, comments.data])
-
   const post = async (text: string, extra: Record<string, unknown> = {}) => {
     const c = await api.post<Comment>(`/pages/${page.id}/comments`, { text, ...extra })
+    qc.setQueryData<Comment[]>(['comments', page.id], (current) => [...(current ?? []), c])
     refresh()
     return c
   }
@@ -261,11 +260,15 @@ export default function CommentsPanel({ page, focus, pending, onPendingDone, onC
   const involved = (c: Comment) => !!myId && (c.authorId === myId || replies(c.id).some((r) => r.authorId === myId))
   const visible = roots.filter((c) => (filter === 'open' ? !c.resolvedAt : filter === 'resolved' ? !!c.resolvedAt : filter === 'mine' ? involved(c) : true))
   const resolvedCount = roots.filter((c) => c.resolvedAt).length
-  // a resolved comment someone clicked (inline mark, notification) must be visible
+  // Clicking a highlight should show its thread regardless of the current filter.
+  const focusedRoot = focus ? roots.find((c) => c.id === focus || replies(c.id).some((r) => r.id === focus)) : undefined
+  const focusVisible = !!focusedRoot && visible.includes(focusedRoot)
   useEffect(() => {
-    const root = roots.find((c) => c.id === focus || replies(c.id).some((r) => r.id === focus))
-    if (root?.resolvedAt && filter === 'open') setFilter('all')
-  }, [focus, comments.data])
+    if (focusedRoot && !focusVisible) setFilter('all')
+  }, [focus, focusedRoot?.id])
+  useEffect(() => {
+    if (focusVisible) document.getElementById(`comment-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [focus, focusVisible])
 
   const item = (c: Comment, isReply = false) => {
     const mine = c.authorId === me.data?.user?.id
@@ -382,8 +385,8 @@ export default function CommentsPanel({ page, focus, pending, onPendingDone, onC
             autoFocus
             onCancel={onPendingDone}
             onSubmit={async (t) => {
-              const c = await post(t, { inline: { text: pending.text } })
-              pending.apply(c.id)
+              await post(t, { inline: pending })
+              setFilter('open')
               onPendingDone()
             }}
           />
@@ -402,7 +405,7 @@ export default function CommentsPanel({ page, focus, pending, onPendingDone, onC
             ...(myId ? [['mine', tr('Mine')]] : []),
             ['all', tr('All')],
           ] as [typeof filter, string][]).map(([k, label]) => (
-            <button key={k} type="button" role="radio" aria-checked={filter === k} className={`chip ${filter === k ? 'active' : ''}`} onClick={() => setFilter(k)}>
+            <button key={k} type="button" role="radio" aria-checked={filter === k} className={`chip ${filter === k ? 'active' : ''}`} onClick={() => { onClearFocus(); setFilter(k) }}>
               {label}
             </button>
           ))}

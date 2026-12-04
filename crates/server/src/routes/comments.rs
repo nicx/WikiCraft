@@ -66,7 +66,7 @@ pub struct CreateComment {
     content: Option<Value>,
     text: Option<String>,
     parent_id: Option<Uuid>,
-    /// Inline comment: the selected text. The client adds a `comment` mark with the returned id.
+    /// Inline comment: the selected text and, for new clients, its relative document range.
     inline: Option<Value>,
 }
 

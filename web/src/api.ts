@@ -281,6 +281,11 @@ export interface PageProperty {
   label: string | null
 }
 
+export interface InlineComment {
+  text?: string
+  anchor?: { from: unknown; to: unknown }
+}
+
 export interface Comment {
   id: string
   pageId: string
@@ -288,7 +293,7 @@ export interface Comment {
   authorId: string | null
   authorName: string | null
   content: PmNode
-  inline: { text?: string } | null
+  inline: InlineComment | null
   resolvedAt: string | null
   resolvedByName: string | null
   createdAt: string

@@ -285,7 +285,7 @@ table.list tr:hover td { background: var(--bg-soft); }
 .ProseMirror .collaboration-carets__caret, .collaboration-cursor__caret { border-inline-start: 1px solid; border-inline-end: 1px solid; margin-inline-start: -1px; margin-inline-end: -1px; position: relative; word-break: normal; pointer-events: none; }
 .ProseMirror .collaboration-carets__label, .collaboration-cursor__label { position: absolute; top: -1.4em; left: -1px; font-size: 11px; font-weight: 600; line-height: normal; padding: 1px 5px; border-radius: 4px 4px 4px 0; color: #fff; white-space: nowrap; user-select: none; }
 .ProseMirror .inline-comment { background: rgb(250 204 21 / .28); border-bottom: 2px solid #eab308; cursor: pointer; }
-.ProseMirror .inline-comment.resolved { background: none; border-bottom: 0; }
+.ProseMirror .inline-comment.resolved { background: none; border-bottom: 1px dotted var(--text-faint); }
 
 /* custom blocks */
 .callout { display: flex; gap: 10px; border-radius: 8px; padding: 10px 14px; margin: .8em 0; border-inline-start: 4px solid var(--c-info); background: var(--c-info-bg); }

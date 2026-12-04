@@ -1035,14 +1035,11 @@ export const Macro = Node.create<{ pageId: string }>({
   },
 })
 
-/** Inline comment anchor. */
-export const CommentMark = Mark.create<{ resolved: Set<string> }>({
+/** Anchors written into the document by older versions and the Confluence importer. */
+export const CommentMark = Mark.create({
   name: 'comment',
   inclusive: false,
   excludes: '',
-  addOptions() {
-    return { resolved: new Set() }
-  },
   addAttributes() {
     return { commentId: { default: null } }
   },
@@ -1050,6 +1047,6 @@ export const CommentMark = Mark.create<{ resolved: Set<string> }>({
     return [{ tag: 'span[data-comment-id]', getAttrs: (el) => ({ commentId: (el as HTMLElement).getAttribute('data-comment-id') }) }]
   },
   renderHTML({ HTMLAttributes }) {
-    return ['span', { 'data-comment-id': HTMLAttributes.commentId, class: 'inline-comment' }, 0]
+    return ['span', { 'data-comment-id': HTMLAttributes.commentId }, 0]
   },
 })

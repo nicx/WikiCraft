@@ -1,6 +1,7 @@
 import { t as tr } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { useEditor, EditorContent, type Editor as TEditor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import TextStyleMenu from './TextStyleMenu'
@@ -16,7 +17,7 @@ import { WebsocketProvider } from 'y-websocket'
 import 'katex/dist/katex.min.css'
 import { Bold, Italic, Underline, Strikethrough, Code, Link as LinkIcon, Link2, Highlighter, MessageSquarePlus, Heading2, List, GripVertical, PanelTopOpen } from 'lucide-react'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { api, initials, userColor, type Attachment, type User } from '../api'
+import { api, initials, userColor, type Attachment, type Comment, type InlineComment, type User } from '../api'
 import { contentExtensions } from './extensions'
 import { issueRef } from './nodes'
 import { EmoticonSuggest, PageLinkSuggest, SlashCommand, mentionSuggestion, slashItems } from './suggest'
@@ -25,6 +26,7 @@ import { FindBar, FindReplace, findKey } from './FindReplace'
 import { HeadingIds } from './HeadingIds'
 import { BLOCK_ID_ATTR, BlockIds, blockAt, blockHash, revealAnchor } from './BlockIds'
 import { ChangeHighlights, setChangeHighlights } from './ChangeHighlights'
+import { anchorSelection, InlineComments, inlineCommentsKey } from './InlineComments'
 import { useToast } from '../ui'
 
 /** Plain text that is probably Markdown: block syntax on some line, or inline emphasis/links. */
@@ -74,7 +76,7 @@ interface Props {
   onPresence?: (users: Presence[]) => void
   onSynced?: (editor: TEditor) => void
   onCommentClick?: (commentId: string) => void
-  onRequestComment?: (text: string, apply: (commentId: string) => void) => void
+  onRequestComment?: (inline: InlineComment) => void
   onStats?: (words: number) => void
   /** block ids to tint as changed since the reader's last visit */
   highlightBlocks?: string[]
@@ -101,6 +103,11 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
   const navigate = useNavigate()
   const [synced, setSynced] = useState(false)
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting')
+  const comments = useQuery({
+    queryKey: ['comments', pageId],
+    queryFn: () => api.get<Comment[]>(`/pages/${pageId}/comments`),
+    enabled: !!onCommentClick,
+  })
   const ydoc = useMemo(() => new Y.Doc(), [pageId])
   const provider = useMemo(() => {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws'
@@ -135,6 +142,7 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
         HeadingIds,
         BlockIds,
         ChangeHighlights,
+        InlineComments,
         SlashCommand.configure({ items: slashItems((e) => pickFiles('image/*').then((f) => upload(e, f, true)), (e) => pickFiles('*/*').then((f) => upload(e, f, false))) }),
       ],
       editorProps: {
@@ -189,6 +197,12 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
     [pageId, provider],
   )
   editorRef.current = editor
+
+  useEffect(() => {
+    if (editor && synced && comments.data) {
+      editor.view.dispatch(editor.state.tr.setMeta(inlineCommentsKey, comments.data))
+    }
+  }, [editor, synced, comments.data])
 
   // read-only until the initial sync: typing into the empty pre-sync doc would interleave with the server state.
   // `isEditable` mirrors it for rendering (setEditable alone doesn't re-render this component, so the
@@ -300,8 +314,12 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
   // in-app navigation for internal links; inline comment clicks
   const onClick = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement
-    const commentEl = target.closest('[data-comment-id]') as HTMLElement | null
-    if (commentEl && onCommentClick) onCommentClick(commentEl.dataset.commentId!)
+    const commentEl = target.closest<HTMLElement>('[data-inline-comment]')
+    if (commentEl?.dataset.inlineComment && onCommentClick && !(e.metaKey || e.ctrlKey)) {
+      e.preventDefault()
+      onCommentClick(commentEl.dataset.inlineComment)
+      return
+    }
     // @mentions open the person's profile (while editing: Ctrl/Cmd+click, like links)
     const mention = target.closest('[data-type="mention"]') as HTMLElement | null
     if (mention?.dataset.id && (!editor?.isEditable || e.metaKey || e.ctrlKey)) {
@@ -331,12 +349,9 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
   }
 
   const addComment = () => {
-    if (!editor || !onRequestComment) return
-    const { from, to } = editor.state.selection
-    const text = editor.state.doc.textBetween(from, to, ' ')
-    onRequestComment(text, (commentId) => {
-      editor.chain().focus().setTextSelection({ from, to }).setMark('comment', { commentId }).run()
-    })
+    if (!editor || !synced || !onRequestComment) return
+    const inline = anchorSelection(editor.state)
+    if (inline) onRequestComment(inline)
   }
 
   const [showToolbar, setShowToolbar] = useState(() => !toolbarHidden())
@@ -382,8 +397,8 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
                 <span className="sep" />
               </>
             )}
-            {onRequestComment && (
-              <button className="icon-btn" title={tr('Comment')} onClick={addComment}><MessageSquarePlus size={15} /></button>
+            {onRequestComment && synced && (
+              <button type="button" className="icon-btn" title={tr('Comment')} onMouseDown={(e) => e.preventDefault()} onClick={addComment}><MessageSquarePlus size={15} /></button>
             )}
           </div>
         </BubbleMenu>
