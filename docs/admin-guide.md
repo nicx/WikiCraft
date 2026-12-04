@@ -66,6 +66,8 @@ else is configured afterwards:
   reminders go out), and the default interface language for people who haven't chosen their own
   (otherwise their browser's language decides). The interface is available in English, German and
   French; see [Translating WikiCraft](translating.md) to complete another language.
+  Pages open in reading mode by default. Admins can change the default here; editors can switch
+  with *Edit* and *Done editing*, or choose their own default in *Settings → Appearance*.
 - *Administration → Overview → Attachments*: the largest file people may upload (up to the
   server's `WIKICRAFT_MAX_UPLOAD_MB`), blocked file types or a list of the only allowed ones, and
   storage limits per space and for the whole wiki (all versions of a file count; deleting

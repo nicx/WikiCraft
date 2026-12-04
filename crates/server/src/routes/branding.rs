@@ -41,6 +41,16 @@ pub struct WorkspaceUpdate {
     time_zone: Option<String>,
     /// interface language for people without their own (one of [`LANGUAGES`]); "" = their browser's
     default_language: Option<String>,
+    default_page_open_mode: Option<String>,
+}
+
+/// A page opening preference; an empty profile value inherits the workspace default.
+pub fn clean_page_open_mode(mode: &str) -> ApiResult<Option<String>> {
+    match mode {
+        "" => Ok(None),
+        "read" | "edit" => Ok(Some(mode.into())),
+        _ => Err(ApiError::bad("page open mode must be read or edit")),
+    }
 }
 
 /// The languages the interface is available in.
@@ -101,6 +111,9 @@ pub async fn rename(State(state): State<AppState>, CurrentUser(admin): CurrentUs
     if let Some(l) = &req.default_language {
         changed.insert("defaultLanguage".into(), json!(clean_language(l)?.unwrap_or_default()));
     }
+    if let Some(mode) = &req.default_page_open_mode {
+        changed.insert("defaultPageOpenMode".into(), json!(clean_page_open_mode(mode)?.unwrap_or_else(|| "read".into())));
+    }
     if !changed.is_empty() {
         sqlx::query("UPDATE workspaces SET settings = settings || $2 WHERE id = $1").bind(ws).bind(Value::Object(changed.clone())).execute(&state.db).await?;
         // search stems words in the workspace's language
@@ -138,9 +151,9 @@ pub async fn date_format(state: &AppState, ws: Uuid) -> ApiResult<String> {
 /// The workspace's look and date conventions as the client applies them (`accentColor`,
 /// `dateFormat`, `timeZone`, `defaultLanguage`; unset ones are null).
 pub async fn look(state: &AppState, ws: Uuid) -> ApiResult<serde_json::Map<String, Value>> {
-    let (color, format, tz, lang): (Option<String>, Option<String>, Option<String>, Option<String>) = sqlx::query_as(
-        "SELECT NULLIF(settings->>'accentColor', ''), settings->>'dateFormat', NULLIF(settings->>'timeZone', ''), NULLIF(settings->>'defaultLanguage', '')
-         FROM workspaces WHERE id = $1",
+    let (color, format, tz, lang, mode): (Option<String>, Option<String>, Option<String>, Option<String>, String) = sqlx::query_as(
+        "SELECT NULLIF(settings->>'accentColor', ''), settings->>'dateFormat', NULLIF(settings->>'timeZone', ''), NULLIF(settings->>'defaultLanguage', ''),
+                COALESCE(settings->>'defaultPageOpenMode', 'read') FROM workspaces WHERE id = $1",
     )
     .bind(ws)
     .fetch_optional(&state.db)
@@ -148,6 +161,7 @@ pub async fn look(state: &AppState, ws: Uuid) -> ApiResult<serde_json::Map<Strin
     .unwrap_or_default();
     let mut out = serde_json::Map::new();
     out.insert("defaultLanguage".into(), json!(lang));
+    out.insert("defaultPageOpenMode".into(), json!(if mode == "edit" { "edit" } else { "read" }));
     out.insert("accentColor".into(), json!(color));
     out.insert("dateFormat".into(), json!(format.unwrap_or_else(|| "auto".into())));
     out.insert("timeZone".into(), json!(tz));

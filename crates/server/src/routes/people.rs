@@ -179,6 +179,7 @@ pub struct ProfileUpdate {
     bio: Option<String>,
     /// interface language (one of `branding::LANGUAGES`); "" = the workspace's default
     language: Option<String>,
+    page_open_mode: Option<String>,
 }
 
 /// A field of the profile: trimmed, empty = cleared, at most `max` characters.
@@ -210,9 +211,16 @@ pub async fn update_mine(State(state): State<AppState>, CurrentUser(user): Curre
         Some(l) => Some(crate::routes::branding::clean_language(l)?),
         None => None,
     };
-    for (column, value) in
-        [("job_title", job_title), ("department", department), ("location", location), ("timezone", timezone), ("bio", bio), ("language", language)]
-    {
+    let page_open_mode = req.page_open_mode.as_deref().map(crate::routes::branding::clean_page_open_mode).transpose()?;
+    for (column, value) in [
+        ("job_title", job_title),
+        ("department", department),
+        ("location", location),
+        ("timezone", timezone),
+        ("bio", bio),
+        ("language", language),
+        ("page_open_mode", page_open_mode),
+    ] {
         if let Some(v) = value {
             sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE users SET {column} = $2 WHERE id = $1"))).bind(user.id).bind(v).execute(&state.db).await?;
         }

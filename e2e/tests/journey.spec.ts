@@ -78,6 +78,9 @@ test('owner creates a space and a page with rich content', async ({ browser }) =
   pageId = created
   pageUrl = `/pages/${created}`
   await page.goto(pageUrl)
+  await expect(page.locator('.page-title')).not.toBeEditable()
+  await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'false')
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
   const editor = page.locator('.ProseMirror[contenteditable="true"]')
   await expect(editor).toBeVisible({ timeout: 20_000 })
   // the address bar shows the readable address
@@ -95,11 +98,41 @@ test('owner creates a space and a page with rich content', async ({ browser }) =
   await page.keyboard.press('Enter')
   await expect(page.locator('.table-menu')).toBeVisible()
   await page.keyboard.type('Quarter')
+  await page.getByRole('button', { name: 'Done editing', exact: true }).click()
+  await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'false')
   // the content survives a reload (persisted by the collaboration server)
   await page.waitForTimeout(3000)
   await page.reload()
   await expect(page.locator('.ProseMirror')).toContainText('ship the mobile app', { timeout: 20_000 })
   await expect(page.locator('.ProseMirror table')).toContainText('Quarter')
+  await ctx.close()
+})
+
+test('page mode inherits the workspace setting and can be overridden in the profile', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState })
+  const page = await ctx.newPage()
+  await page.goto('/admin')
+  const workspaceMode = page.getByLabel('Default page mode')
+  await expect(workspaceMode).toHaveValue('read')
+  await workspaceMode.selectOption('edit')
+  await expect(workspaceMode).toHaveValue('edit')
+  await page.goto(pageUrl)
+  await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'true')
+
+  await page.goto('/settings')
+  const profileMode = page.getByLabel('Open pages in')
+  await expect(profileMode).toHaveValue('')
+  await profileMode.selectOption('read')
+  await expect(profileMode).toHaveValue('read')
+  await page.goto(pageUrl)
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+
+  // The rest of the editing journey uses the workspace's opt-in to immediate editing.
+  await page.goto('/settings')
+  await profileMode.selectOption('')
+  await expect(profileMode).toHaveValue('')
+  await page.goto(pageUrl)
+  await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'true')
   await ctx.close()
 })
 

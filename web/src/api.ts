@@ -60,6 +60,7 @@ export const api = {
 // ---- types (mirror the server's camelCase JSON) ----
 
 export type Role = 'none' | 'viewer' | 'commenter' | 'editor' | 'admin'
+export type PageOpenMode = 'read' | 'edit'
 
 export interface User {
   id: string
@@ -85,9 +86,11 @@ export interface Me {
     timeZone?: string | null
     /** interface language for people without their own; null = the browser's */
     defaultLanguage?: string | null
+    defaultPageOpenMode?: PageOpenMode
   } | null
   /** the signed-in person's own time zone (profile) */
   timeZone?: string | null
+  pageOpenMode?: PageOpenMode | null
   /** the signed-in person's interface language (profile); null = the workspace default */
   language?: string | null
   /** the workspace requires two-factor authentication and it isn't set up yet */

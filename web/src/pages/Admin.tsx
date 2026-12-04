@@ -256,6 +256,13 @@ function LookSettings() {
           </select>
           <p className="faint small" style={{ margin: '6px 0 0' }}>{tr('The interface language for people who haven’t chosen their own (Settings → Appearance).')}</p>
         </div>
+        <div className="field" style={{ marginBottom: 0 }}>
+          <label htmlFor="ws-page-mode">{tr('Default page mode')}</label>
+          <select id="ws-page-mode" className="input" value={ws.defaultPageOpenMode ?? 'read'} onChange={(e) => save({ defaultPageOpenMode: e.target.value }, tr('Saved'))}>
+            <option value="read">{tr('Reading mode')}</option>
+            <option value="edit">{tr('Editing mode')}</option>
+          </select>
+        </div>
       </div>
     </div>
   )
