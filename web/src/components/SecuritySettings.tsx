@@ -7,6 +7,7 @@ import { cancelled, createPasskey, passkeysSupported } from '../passkeys'
 import { Modal, Spinner, useToast } from '../ui'
 
 interface MfaStatus {
+  localDisabled?: boolean
   enabled: boolean
   enabledAt: string | null
   recoveryCodesLeft: number
@@ -242,26 +243,29 @@ export default function SecuritySettings() {
   }
   return (
     <>
-      <Passkeys hasPassword={mfa.data?.hasPassword ?? true} />
-      <div className="card" style={{ marginBottom: 16 }}>
-        <h3 style={{ marginTop: 0 }} className="row"><ShieldCheck size={17} />{' '}{t('Two-factor authentication')}</h3>
-        {!mfa.data ? (
-          <Spinner />
-        ) : mfa.data.enabled ? (
-          <>
-            <p className="muted" style={{ marginTop: 0 }}>{t('On since {date}. Signing in with your password also asks for a code from your authenticator app. {recoveryCodesLeft} recovery codes left.', { date: formatDate(mfa.data.enabledAt), recoveryCodesLeft: mfa.data.recoveryCodesLeft })}</p>
-            <div className="row">
-              <button className="btn" onClick={regenerate}>{t('New recovery codes')}</button>
-              <button className="btn btn-ghost" onClick={disable}>{t('Turn off')}</button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="muted" style={{ marginTop: 0 }}>{t('Protect your account with a one-time code from an authenticator app in addition to your password.')}</p>
-            <button className="btn btn-primary" onClick={startSetup}><Smartphone size={15} />{' '}{t('Set up two-factor authentication')}</button>
-          </>
-        )}
-      </div>
+      {!mfa.data && mfa.isPending && <Spinner />}
+      {mfa.data && !mfa.data.localDisabled && <>
+        <Passkeys hasPassword={mfa.data.hasPassword} />
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h3 style={{ marginTop: 0 }} className="row"><ShieldCheck size={17} />{' '}{t('Two-factor authentication')}</h3>
+          {mfa.data.enabled ? (
+            <>
+              <p className="muted" style={{ marginTop: 0 }}>{t('On since {date}. Signing in with your password also asks for a code from your authenticator app. {recoveryCodesLeft} recovery codes left.', { date: formatDate(mfa.data.enabledAt), recoveryCodesLeft: mfa.data.recoveryCodesLeft })}</p>
+              <div className="row">
+                <button className="btn" onClick={regenerate}>{t('New recovery codes')}</button>
+                <button className="btn btn-ghost" onClick={disable}>{t('Turn off')}</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="muted" style={{ marginTop: 0 }}>{t('Protect your account with a one-time code from an authenticator app in addition to your password.')}</p>
+              <button className="btn btn-primary" onClick={startSetup}><Smartphone size={15} />{' '}{t('Set up two-factor authentication')}</button>
+            </>
+          )}
+        </div>
+        {enabling && <EnableDialog setup={enabling} onClose={() => setEnabling(null)} onDone={(c) => { setEnabling(null); setCodes(c); refresh() }} />}
+        {codes && <RecoveryCodes codes={codes} onClose={() => setCodes(null)} />}
+      </>}
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="row">
           <h3 style={{ margin: 0 }} className="row"><Monitor size={17} />{' '}{t('Where you\'re signed in')}</h3>
@@ -287,8 +291,6 @@ export default function SecuritySettings() {
           </tbody>
         </table>
       </div>
-      {enabling && <EnableDialog setup={enabling} onClose={() => setEnabling(null)} onDone={(c) => { setEnabling(null); setCodes(c); refresh() }} />}
-      {codes && <RecoveryCodes codes={codes} onClose={() => setCodes(null)} />}
     </>
   )
 }

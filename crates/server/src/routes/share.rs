@@ -189,7 +189,10 @@ pub async fn get_settings(State(state): State<AppState>, CurrentUser(user): Curr
     out.insert("viewerList".into(), json!(viewer_list_on(&state, user.workspace_id).await?));
     let mfa: Option<String> =
         sqlx::query_scalar("SELECT settings->>'requireTwoFactor' FROM workspaces WHERE id = $1").bind(user.workspace_id).fetch_one(&state.db).await?;
-    out.insert("requireTwoFactor".into(), json!(mfa.unwrap_or_else(|| "off".into())));
+    let mfa = mfa.as_deref().unwrap_or("off");
+    let sso_only = super::security::sso_only(&state);
+    out.insert("requireTwoFactor".into(), json!(if mfa == "disabled" && !sso_only { "off" } else { mfa }));
+    out.insert("ssoOnly".into(), json!(sso_only));
     out.insert("drawioUrl".into(), json!(drawio_url(&state, user.workspace_id).await?));
     out.insert("attachments".into(), json!(crate::routes::attachments::upload_policy(&state, user.workspace_id).await?));
     out.insert("serverMaxUploadMb".into(), json!(state.config.max_upload_mb));
@@ -220,11 +223,13 @@ pub async fn put_settings(
     require_admin(&user)?;
     for (key, v) in &req {
         if key == "requireTwoFactor" {
-            // who must use two-factor authentication: nobody extra, admins, or everyone
             let v = v
                 .as_str()
-                .filter(|v| matches!(*v, "off" | "admins" | "everyone"))
-                .ok_or_else(|| ApiError::bad("requireTwoFactor must be off, admins or everyone"))?;
+                .filter(|v| matches!(*v, "off" | "admins" | "everyone" | "disabled"))
+                .ok_or_else(|| ApiError::bad("requireTwoFactor must be off, admins, everyone or disabled"))?;
+            if v == "disabled" && !super::security::sso_only(&state) {
+                return Err(ApiError::bad("local two-factor authentication can only be disabled on an SSO-only wiki"));
+            }
             sqlx::query("UPDATE workspaces SET settings = settings || jsonb_build_object('requireTwoFactor', $2::text) WHERE id = $1")
                 .bind(user.workspace_id)
                 .bind(v)

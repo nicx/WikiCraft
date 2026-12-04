@@ -62,6 +62,9 @@ pub async fn revoke_others(State(state): State<AppState>, CurrentUser(user): Cur
 
 /// `GET /api/me/mfa`
 pub async fn status(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> ApiResult<Json<Value>> {
+    if local_factors_disabled(&state, user.workspace_id).await? {
+        return Ok(Json(json!({ "localDisabled": true, "enabled": false, "enabledAt": null, "recoveryCodesLeft": 0, "hasPassword": false, "passkeys": 0 })));
+    }
     let (enabled, codes, has_password): (Option<chrono::DateTime<chrono::Utc>>, i32, bool) =
         sqlx::query_as("SELECT totp_enabled_at, cardinality(recovery_codes), password_hash IS NOT NULL FROM users WHERE id = $1")
             .bind(user.id)
@@ -71,6 +74,27 @@ pub async fn status(State(state): State<AppState>, CurrentUser(user): CurrentUse
     Ok(Json(json!({ "enabled": enabled.is_some(), "enabledAt": enabled, "recoveryCodesLeft": codes, "hasPassword": has_password, "passkeys": passkeys })))
 }
 
+pub(super) fn sso_only(state: &AppState) -> bool {
+    state.config.disable_password_login && !state.providers.iter().any(|p| matches!(p, crate::sso::Provider::Ldap(_)))
+}
+
+async fn local_factors_disabled(state: &AppState, workspace: Uuid) -> ApiResult<bool> {
+    if !sso_only(state) {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar("SELECT COALESCE(settings->>'requireTwoFactor' = 'disabled', false) FROM workspaces WHERE id = $1")
+        .bind(workspace)
+        .fetch_one(&state.db)
+        .await?)
+}
+
+pub(super) async fn ensure_local_factors_enabled(state: &AppState, workspace: Uuid) -> ApiResult<()> {
+    if local_factors_disabled(state, workspace).await? {
+        return Err(ApiError::Forbidden);
+    }
+    Ok(())
+}
+
 /// `POST /api/me/mfa/setup` — a new pending secret (not active until confirmed with a code).
 pub async fn setup(
     State(state): State<AppState>,
@@ -78,6 +102,7 @@ pub async fn setup(
     headers: HeaderMap,
     body: Option<Json<crate::routes::passkeys::Confirm>>,
 ) -> ApiResult<Json<Value>> {
+    ensure_local_factors_enabled(&state, user.workspace_id).await?;
     // replacing an active factor needs the password (disable) first: a stolen session alone
     // must not swap in another authenticator
     let totp_on: bool = sqlx::query_scalar("SELECT totp_enabled_at IS NOT NULL FROM users WHERE id = $1").bind(user.id).fetch_one(&state.db).await?;
@@ -104,6 +129,7 @@ pub struct CodeRequest {
 
 /// `POST /api/me/mfa/enable {code}` — returns the recovery codes (shown once).
 pub async fn enable(State(state): State<AppState>, SessionUser(user): SessionUser, Json(req): Json<CodeRequest>) -> ApiResult<Json<Value>> {
+    ensure_local_factors_enabled(&state, user.workspace_id).await?;
     let pending: Option<String> = sqlx::query_scalar("SELECT totp_pending FROM users WHERE id = $1").bind(user.id).fetch_one(&state.db).await?;
     let pending = pending.ok_or_else(|| ApiError::bad("start the setup first"))?;
     let step =
@@ -189,8 +215,13 @@ pub async fn admin_reset(State(state): State<AppState>, CurrentUser(admin): Curr
 
 /// Whether a user must pass a second factor after the password (a code or a passkey).
 pub async fn required(state: &AppState, user: Uuid) -> ApiResult<bool> {
-    Ok(sqlx::query_scalar::<_, bool>("SELECT totp_enabled_at IS NOT NULL OR EXISTS (SELECT 1 FROM passkeys WHERE user_id = $1) FROM users WHERE id = $1")
+    Ok(sqlx::query_scalar::<_, bool>(
+        "SELECT NOT ($2 AND COALESCE(w.settings->>'requireTwoFactor' = 'disabled', false))
+            AND (u.totp_enabled_at IS NOT NULL OR EXISTS (SELECT 1 FROM passkeys WHERE user_id = $1))
+         FROM users u JOIN workspaces w ON w.id = u.workspace_id WHERE u.id = $1",
+    )
         .bind(user)
+        .bind(sso_only(state))
         .fetch_one(&state.db)
         .await?)
 }
@@ -253,6 +284,9 @@ pub async fn passkey_challenge(State(state): State<AppState>, headers: HeaderMap
     .await?;
     let data = data.ok_or_else(|| ApiError::bad("the sign-in expired, please log in again"))?;
     let user: Uuid = data.get("mfaUser").and_then(Value::as_str).and_then(|s| s.parse().ok()).ok_or_else(|| ApiError::bad("invalid sign-in"))?;
+    if !required(&state, user).await? {
+        return Err(ApiError::bad("the sign-in expired, please log in again"));
+    }
     let methods = methods(&state, user).await?;
     let options = if methods.contains(&"passkey") { Some(crate::routes::passkeys::request_options(&state, Some(user), &challenge).await?) } else { None };
     Ok(Json(json!({ "methods": methods, "publicKey": options })))
@@ -272,6 +306,9 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(req):
     .await?;
     let data = data.ok_or_else(|| ApiError::bad("the sign-in expired, please log in again"))?;
     let user: Uuid = data.get("mfaUser").and_then(Value::as_str).and_then(|s| s.parse().ok()).ok_or_else(|| ApiError::bad("invalid sign-in"))?;
+    if !required(&state, user).await? {
+        return Err(ApiError::bad("the sign-in expired, please log in again"));
+    }
     let attempts = data.get("attempts").and_then(Value::as_i64).unwrap_or(1);
     if attempts > 5 {
         sqlx::query("DELETE FROM auth_states WHERE state = $1").bind(&key).execute(&state.db).await?;

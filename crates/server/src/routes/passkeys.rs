@@ -62,6 +62,7 @@ pub async fn add_options(
     headers: HeaderMap,
     Json(req): Json<AddOptionsRequest>,
 ) -> ApiResult<Json<Value>> {
+    super::security::ensure_local_factors_enabled(&state, user.workspace_id).await?;
     // a recent sign-in of this person, or their password
     confirm_recent(&state, &user, &headers, req.password.as_deref()).await?;
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM passkeys WHERE user_id = $1").bind(user.id).fetch_one(&state.db).await?;
@@ -121,6 +122,7 @@ pub async fn add(
     headers: HeaderMap,
     Json(req): Json<AddRequest>,
 ) -> ApiResult<(StatusCode, Json<PasskeyRow>)> {
+    super::security::ensure_local_factors_enabled(&state, user.workspace_id).await?;
     let data = crate::sso::take_state(&state, &req.token, &headers).await.map_err(|e| ApiError::bad(e.to_string()))?;
     if data.get("passkeyFor").and_then(Value::as_str) != Some(user.id.to_string().as_str()) {
         return Err(ApiError::bad("this passkey setup belongs to another sign-in"));

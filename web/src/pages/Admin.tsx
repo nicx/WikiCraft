@@ -469,7 +469,7 @@ function AnnouncementSettings() {
 function WorkspaceSettings() {
   const qc = useQueryClient()
   const toast = useToast()
-  const settings = useQuery({ queryKey: ['admin-settings'], queryFn: () => api.get<Features & { trashRetentionDays: number; viewerList: boolean; requireTwoFactor: 'off' | 'admins' | 'everyone'; drawioUrl: string | null }>('/admin/settings') })
+  const settings = useQuery({ queryKey: ['admin-settings'], queryFn: () => api.get<Features & { trashRetentionDays: number; viewerList: boolean; requireTwoFactor: 'off' | 'admins' | 'everyone' | 'disabled'; ssoOnly: boolean; drawioUrl: string | null }>('/admin/settings') })
   const [drawio, setDrawio] = useState<string | null>(null)
   const [retention, setRetention] = useState<string | null>(null)
   if (!settings.data) return null
@@ -541,22 +541,26 @@ function WorkspaceSettings() {
           value={s.requireTwoFactor}
           onChange={async (e) => {
             const v = e.target.value
-            if (v !== 'off' && !confirm(tr('People in this group who haven\'t set up two-factor authentication have to do so before they can continue — you too, if you haven\'t. Continue?'))) return
+            if ((v === 'admins' || v === 'everyone') && !confirm(tr('People in this group who haven\'t set up two-factor authentication have to do so before they can continue — you too, if you haven\'t. Continue?'))) return
             try {
               await api.put('/admin/settings', { requireTwoFactor: v })
               qc.invalidateQueries({ queryKey: ['admin-settings'] })
               qc.invalidateQueries({ queryKey: ['me'] })
-              toast(v === 'off' ? tr('Two-factor authentication is optional') : v === 'admins' ? tr('Administrators must use two-factor authentication') : tr('Everyone must use two-factor authentication'))
+              qc.invalidateQueries({ queryKey: ['mfa'] })
+              toast(v === 'disabled' ? tr('Local two-factor authentication and passkeys are off') : v === 'off' ? tr('Two-factor authentication is optional') : v === 'admins' ? tr('Administrators must use two-factor authentication') : tr('Everyone must use two-factor authentication'))
             } catch (err) {
               toast(err instanceof Error ? err.message : tr('Could not save'))
             }
           }}
         >
+          {s.ssoOnly && <option value="disabled">{tr('Off — managed by single sign-on')}</option>}
           <option value="off">{tr('Optional (everyone decides)')}</option>
           <option value="admins">{tr('Required for administrators')}</option>
           <option value="everyone">{tr('Required for everyone')}</option>
         </select>
-        <p className="faint small" style={{ margin: '4px 0 0' }}>{tr('Applies to sign-ins with passwords and single sign-on; API tokens are separate.')}</p>
+        <p className="faint small" style={{ margin: '4px 0 0' }}>{s.requireTwoFactor === 'disabled'
+          ? tr('WikiCraft hides local two-factor authentication and passkeys for everyone. Existing factors are kept and can be used again when re-enabled.')
+          : tr('Applies to sign-ins with passwords and single sign-on; API tokens are separate.')}</p>
       </div>
       <div className="field" style={{ marginBottom: 0 }}>
         <label htmlFor="trash-retention">{tr('Trash')}</label>

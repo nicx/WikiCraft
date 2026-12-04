@@ -205,6 +205,7 @@ async fn required_two_factor() {
     let (_, t) = app.post(&member, "/me/tokens", json!({"name": "ci"})).await;
     let token = t["token"].as_str().unwrap().to_string();
     assert_eq!(app.put(&owner, "/admin/settings", json!({"requireTwoFactor": "sometimes"})).await.0, 400);
+    assert_eq!(app.put(&owner, "/admin/settings", json!({"requireTwoFactor": "disabled"})).await.0, 400);
     let (st, s) = app.put(&owner, "/admin/settings", json!({"requireTwoFactor": "admins"})).await;
     assert_eq!((st, &s["requireTwoFactor"]), (200, &json!("admins")), "{s}");
     // from now on the owner can't change settings (e.g. switch it off again) before enrolling
@@ -389,4 +390,40 @@ async fn passkeys_alone_dont_sign_in_when_single_sign_on_is_enforced() {
     let (st, _) = app.post(&c, "/auth/passkey", json!({"token": "x", "credential": assertion(&mut key, &options, None)})).await;
     assert_eq!(st, 400);
     assert_eq!(app.get(&c, "/me").await.1["user"], Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sso_only_can_suspend_local_factors_without_removing_them() {
+    let app = common::spawn_with(|c| c.disable_password_login = true).await;
+    let owner = app.setup().await;
+    let (_, me) = app.get(&owner, "/me").await;
+    let id = me["user"]["id"].as_str().unwrap().parse().unwrap();
+    enrol(&app, &owner).await;
+    add_passkey(&app, &owner, false, Some("correct horse")).await;
+    let headers = reqwest::header::HeaderMap::new();
+    let (_, next) = wikicraft::sso::session_or_challenge(&app.state, id, &headers, "/").await.unwrap();
+    assert!(next.starts_with("/login?mfa=1"));
+
+    let (status, settings) = app.put(&owner, "/admin/settings", json!({"requireTwoFactor": "disabled"})).await;
+    assert_eq!(status, 200, "{settings}");
+    assert_eq!(settings["ssoOnly"], true);
+    assert_eq!(settings["requireTwoFactor"], "disabled");
+    assert_eq!(app.get(&owner, "/me/mfa").await.1["localDisabled"], true);
+    for (path, body) in [
+        ("/me/mfa/setup", json!({})),
+        ("/me/mfa/enable", json!({"code": "000000"})),
+        ("/me/passkeys/options", json!({})),
+        ("/me/passkeys", json!({"token": "x", "credential": {"rawId": "x", "response": {"clientDataJSON": "x", "attestationObject": "x"}}})),
+    ] {
+        assert_eq!(app.post(&owner, path, body).await.0, 403, "{path}");
+    }
+    let (_, next) = wikicraft::sso::session_or_challenge(&app.state, id, &headers, "/").await.unwrap();
+    assert_eq!(next, "/");
+
+    assert_eq!(app.put(&owner, "/admin/settings", json!({"requireTwoFactor": "off"})).await.0, 200);
+    let (_, factors) = app.get(&owner, "/me/mfa").await;
+    assert_eq!(factors["enabled"], true);
+    assert_eq!(factors["passkeys"], 1);
+    let (_, next) = wikicraft::sso::session_or_challenge(&app.state, id, &headers, "/").await.unwrap();
+    assert!(next.starts_with("/login?mfa=1"));
 }
