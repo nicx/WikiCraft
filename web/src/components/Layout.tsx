@@ -16,9 +16,12 @@ import { useCurrentPageId } from '../pagePath'
 
 export function useCurrentSpaceKey(): string | undefined {
   const spaceMatch = useMatch('/spaces/:key/*')
+  const treeSpaceKey = useLocation().state?.treeSpaceKey
   const pageId = useCurrentPageId()
   const page = useQuery({ queryKey: ['page', pageId], queryFn: () => api.get<Page>(`/pages/${pageId}`), enabled: !!pageId, retry: false })
-  return spaceMatch?.params.key ?? page.data?.spaceKey
+  // The tree already knows the target's space while the page request is pending.
+  const pendingSpaceKey = pageId && page.isPending && typeof treeSpaceKey === 'string' ? treeSpaceKey : undefined
+  return spaceMatch?.params.key ?? page.data?.spaceKey ?? pendingSpaceKey
 }
 
 export default function Layout() {
@@ -33,6 +36,8 @@ export default function Layout() {
   const [createPage, setCreatePage] = useState(false)
   const [userMenu, setUserMenu] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  // Keep expanded branches while a page's space is being resolved during navigation.
+  const [openTreeNodes, setOpenTreeNodes] = useState<Record<string, boolean>>({})
   const spaceKey = useCurrentSpaceKey()
   const spaces = useQuery({ queryKey: ['spaces'], queryFn: () => api.get<Space[]>('/spaces') })
   const favorites = useQuery({ queryKey: ['favorites'], queryFn: () => api.get<{ id: string; title: string }[]>('/favorites'), enabled: !!user })
@@ -225,7 +230,7 @@ export default function Layout() {
                 )}
               </nav>
             )}
-            <SpaceTree space={current} />
+            <SpaceTree space={current} open={openTreeNodes} setOpen={setOpenTreeNodes} />
             {current.role === 'admin' && (
               <NavLink to={`/spaces/${current.key}/settings`} className={({ isActive }) => `nav-item${isActive && !['trash', 'export'].includes(new URLSearchParams(loc.search).get('tab') ?? '') ? ' active' : ''}`} style={{ marginTop: 8 }}>
                 <Settings size={15} />{' '}{t('Space settings')}</NavLink>
