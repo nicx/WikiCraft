@@ -246,6 +246,7 @@
  "All workspace members (except guests)": "Tous les membres de l’espace de travail (sauf les invités)",
  "Allow exports (Word, Markdown, HTML, PDF and space archives)": "Autoriser les exports (Word, Markdown, HTML, PDF et archives d’espace)",
  "Allow public links (anyone with the link can read a shared page)": "Autoriser les liens publics (toute personne disposant du lien peut lire une page partagée)",
+ "Allow workspace members to create spaces": "Autoriser les membres de l’espace de travail à créer des espaces",
  "Also needs an AI model set up on the server: Claude, or a model of your own (WIKICRAFT_AI_PROVIDER). When off, no page content is sent anywhere.": "Nécessite aussi un modèle d’IA configuré sur le serveur : Claude ou votre propre modèle (WIKICRAFT_AI_PROVIDER). Une fois désactivé, aucun contenu de page n’est envoyé nulle part.",
  "Also restricted through:": "Également restreinte par :",
  "also sees {count} restricted pages above it": {
@@ -1704,6 +1705,7 @@
  "What to include": "Ce qu’il faut inclure",
  "When": "Quand",
  "When off, only administrators can export and the export menus are hidden for everyone else. People can still read, copy and print the pages they can see.": "Une fois désactivé, seuls les administrateurs peuvent exporter et les menus d’export sont masqués pour les autres. Chacun peut toujours lire, copier et imprimer les pages qu’il peut voir.",
+ "When off, only workspace administrators can create or copy spaces, including personal spaces. Existing spaces are unaffected.": "Si désactivé, seuls les administrateurs de l’espace de travail peuvent créer ou copier des espaces, y compris des espaces personnels. Les espaces existants ne sont pas concernés.",
  "When to use it": "Quand l’utiliser",
  "Where": "Conditions",
  "Where you're signed in": "Où vous êtes connecté",

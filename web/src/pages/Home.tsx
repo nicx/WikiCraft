@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Activity, FileText, ListChecks, MessageSquare, PencilLine, Plus, Star, TrendingUp, FilePlus2 } from 'lucide-react'
 import { api, formatDate, formatDateTime, type PageListItem, type Space } from '../api'
-import { Avatar, SpaceIcon, useMe } from '../ui'
+import { Avatar, SpaceIcon, useFeatures, useMe } from '../ui'
 import CreateSpaceDialog from '../components/CreateSpaceDialog'
 
 function PageList({ items, empty, timeLabel }: { items: PageListItem[] | undefined; empty: string; timeLabel: (p: PageListItem) => string }) {
@@ -98,6 +98,7 @@ function ActivityFeed() {
 
 export default function Home() {
   const me = useMe()
+  const canCreateSpace = useFeatures().memberSpaceCreation === true
   const [tab, setTab] = useState<'viewed' | 'updated' | 'activity' | 'popular' | 'starred' | 'drafts'>('viewed')
   const [create, setCreate] = useState(false)
   const spaces = useQuery({ queryKey: ['spaces'], queryFn: () => api.get<Space[]>('/spaces') })
@@ -142,7 +143,7 @@ export default function Home() {
       <div className="row" style={{ marginTop: 28 }}>
         <h3 style={{ margin: 0 }}>{tr('Spaces')}</h3>
         <span className="spacer" />
-        {me.data?.user && me.data.user.role !== 'guest' && (
+        {canCreateSpace && (
           <button className="btn btn-sm" onClick={() => setCreate(true)}>
             <Plus size={14} />{' '}{tr('New space')}</button>
         )}
@@ -194,7 +195,7 @@ export default function Home() {
           {tab === 'drafts' && <PageList items={drafts.data} empty={tr('No unpublished drafts.')} timeLabel={(p) => (p.publishAt ? `publishes ${formatDateTime(p.publishAt)}` : `edited ${formatDate(p.updatedAt)}`)} />}
         </>
       )}
-      {create && <CreateSpaceDialog onClose={() => setCreate(false)} />}
+      {create && canCreateSpace && <CreateSpaceDialog onClose={() => setCreate(false)} />}
     </div>
   )
 }
