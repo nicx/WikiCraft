@@ -7,6 +7,7 @@ import ShortcutsDialog from './ShortcutsDialog'
 import { api, can, type Page, type Space } from '../api'
 import { Avatar, Logo, SpaceIcon, useFeatures, useMe } from '../ui'
 import SpaceTree from './SpaceTree'
+import SidebarResizeHandle from './SidebarResizeHandle'
 import SearchPalette, { type PaletteAction } from './SearchPalette'
 import CreateSpaceDialog from './CreateSpaceDialog'
 import NotificationsMenu from './NotificationsMenu'
@@ -183,7 +184,7 @@ export default function Layout() {
         )}
       </header>
 
-      <aside className="sidebar">
+      <aside className="sidebar" id="navigation-sidebar">
         <NavLink to="/" end className="nav-item">
           <HomeIcon size={16} />{' '}{t('Home')}</NavLink>
         <NavLink to="/spaces" end className="nav-item">
@@ -275,6 +276,7 @@ export default function Layout() {
           </>
         )}
       </aside>
+      <SidebarResizeHandle />
 
       <main className="main">
         <AnnouncementBanner />
