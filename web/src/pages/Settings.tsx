@@ -20,6 +20,7 @@ interface Token {
  *  interface language (profile). */
 function Appearance() {
   const me = useMe()
+  const qc = useQueryClient()
   const toast = useToast()
   const workspaceLanguage = me.data?.workspace?.defaultLanguage
   const fallback = AVAILABLE.find((l) => l.code === chooseLanguage(null, workspaceLanguage))?.name ?? 'English'
@@ -28,6 +29,14 @@ function Appearance() {
       await api.put('/me/profile', { language: code })
       rememberLanguage(chooseLanguage(code, workspaceLanguage))
       window.location.reload()
+    } catch (e) {
+      toast(e instanceof Error ? e.message : tr('Failed'))
+    }
+  }
+  const setPageMode = async (pageOpenMode: string) => {
+    try {
+      await api.put('/me/profile', { pageOpenMode })
+      await qc.invalidateQueries({ queryKey: ['me'] })
     } catch (e) {
       toast(e instanceof Error ? e.message : tr('Failed'))
     }
@@ -61,6 +70,16 @@ function Appearance() {
             {AVAILABLE.map((l) => (
               <option key={l.code} value={l.code} lang={l.code}>{l.name}</option>
             ))}
+          </select>
+        </div>
+      )}
+      {me.data?.user && (
+        <div className="field">
+          <label htmlFor="page-mode">{tr('Open pages in')}</label>
+          <select id="page-mode" className="select" style={{ maxWidth: 320 }} value={me.data.pageOpenMode ?? ''} onChange={(e) => setPageMode(e.target.value)}>
+            <option value="">{tr('Workspace default')}</option>
+            <option value="read">{tr('Reading mode')}</option>
+            <option value="edit">{tr('Editing mode')}</option>
           </select>
         </div>
       )}

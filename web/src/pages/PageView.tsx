@@ -2,7 +2,7 @@ import { t as tr } from '../i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Share2, ThumbsUp, Star, MessageSquare, Paperclip, History as HistoryIcon, Lock, MoreHorizontal, Download, Copy, Trash2, ChevronRight, Maximize2, Tag, X, Eye, EyeOff, Printer, LayoutTemplate, FileText, BadgeCheck, UserCheck, Archive, RotateCcw, UserCog, CircleDot, FolderInput, ListPlus, Pin } from 'lucide-react'
+import { Share2, ThumbsUp, Star, MessageSquare, Paperclip, History as HistoryIcon, Lock, MoreHorizontal, Download, Copy, Trash2, ChevronRight, Maximize2, Tag, X, Eye, EyeOff, Printer, LayoutTemplate, FileText, BadgeCheck, UserCheck, Archive, RotateCcw, UserCog, CircleDot, FolderInput, ListPlus, Pin, SquarePen, Check } from 'lucide-react'
 import { NoAccess, OwnerDialog, RequestReviewDialog, VerificationBadge, VerifyDialog } from '../components/Verification'
 import { ApiError, api, can, formatDate, type Backlink, type InlineComment, type Page, type Space } from '../api'
 import Backlinks from '../components/Backlinks'
@@ -74,6 +74,11 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
   const [pendingComment, setPendingComment] = useState<InlineComment | null>(null)
   const [words, setWords] = useState(0)
   const [title, setTitle] = useState('')
+  const [editingOverride, setEditingOverride] = useState<{ pageId: string; editing: boolean } | null>(null)
+  const isNew = params.get('new') === '1'
+  const canEdit = !!page.data?.access.edit
+  const defaultMode = me.data?.pageOpenMode ?? me.data?.workspace?.defaultPageOpenMode ?? 'edit'
+  const editing = canEdit && (editingOverride && editingOverride.pageId === id ? editingOverride.editing : isNew || defaultMode === 'edit')
   const [labelInput, setLabelInput] = useState<string | null>(null)
   const labelSuggest = useQuery({
     queryKey: ['label-suggest', labelInput?.trim().toLowerCase()],
@@ -91,15 +96,18 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
     setPendingComment(null)
     setFocusComment(null)
     setPresence([])
+    setEditingOverride(null)
   }, [id])
   useEffect(() => {
-    if (params.get('new') && titleRef.current) {
+    if (isNew && canEdit && titleRef.current) {
+      setEditingOverride({ pageId: page.data!.id, editing: true })
       titleRef.current.focus()
       titleRef.current.select()
-      params.delete('new')
-      setParams(params, { replace: true })
+      const next = new URLSearchParams(params)
+      next.delete('new')
+      setParams(next, { replace: true })
     }
-  }, [page.data, params, setParams])
+  }, [isNew, canEdit, page.data, params, setParams])
   useEffect(() => {
     const el = titleRef.current
     if (el) {
@@ -147,11 +155,11 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
   // about to move to the readable address: don't open the editor twice
   if (moveTo && atPermalink) return <div className="page-wrap"><Spinner /></div>
   const p = page.data!
-  const canEdit = p.access.edit
   // "delete own" also needs every page below to be yours (the server checks those)
   const canTrash = p.access.admin && (can(p.access, p.kind === 'blog' ? 'blog.delete' : 'page.delete') || (!!p.access.own && can(p.access, 'delete.own')))
 
   const saveTitle = async () => {
+    if (!editing) return
     const t = title.trim() || tr('Untitled')
     if (t === p.title) return
     await api.patch(`/pages/${p.id}`, { title: t })
@@ -269,6 +277,16 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
           <Link className="icon-btn" title={tr('Page history')} to={`/pages/${p.id}/history`}>
             <HistoryIcon size={16} />
           </Link>
+          {canEdit && (
+            <button type="button" className="btn btn-ghost btn-sm muted" onClick={() => {
+              setEditingOverride({ pageId: p.id, editing: !editing })
+              setAddingProp(false)
+              setStatusOpen(false)
+              setLabelInput(null)
+            }}>
+              {editing ? <Check size={15} /> : <SquarePen size={15} />}{' '}{editing ? tr('Done editing') : tr('Edit')}
+            </button>
+          )}
           {user && (
             <button className="btn small share-btn" title={tr('Share')} onClick={() => setShare(true)}>
               <Share2 size={14} />{' '}{tr('Share')}</button>
@@ -283,7 +301,7 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
                   <div className="menu-item" onClick={() => { setMenu(false); setRestrictions(true) }}>
                     <Lock size={15} />{' '}{tr('Restrictions')}</div>
                 )}
-                {canEdit && (
+                {editing && (
                   <div className="menu-item" onClick={async () => { setMenu(false); await api.patch(`/pages/${p.id}`, { fullWidth: !p.fullWidth }); qc.invalidateQueries({ queryKey: ['page', p.id] }) }}>
                     <Maximize2 size={15} /> {p.fullWidth ? tr('Fixed width') : tr('Full width')}
                   </div>
@@ -316,12 +334,12 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
                     {(space.data as Space & { watching?: boolean }).watching ? tr('Stop watching the space') : tr('Watch the whole space')}
                   </div>
                 )}
-                {(canEdit || user) && <div className="menu-sep" />}
-                {canEdit && (
+                {(editing || user) && <div className="menu-sep" />}
+                {editing && (
                   <div className="menu-item" onClick={() => { setMenu(false); setStatusOpen(true) }}>
                     <CircleDot size={15} />{' '}{tr('Set status…')}</div>
                 )}
-                {canEdit && (
+                {editing && (
                   <div className="menu-item" onClick={() => { setMenu(false); setAddingProp(true) }}>
                     <ListPlus size={15} />{' '}{tr('Add property')}</div>
                 )}
@@ -405,18 +423,18 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
             <div className="archived-banner">{tr('This space was archived on {date} and is read-only.', { date: formatDate(space.data.archivedAt) })}</div>
           )}
           {p.draft && <DraftBanner page={p} onPublish={publish} />}
-          <PageDecor page={p} canEdit={canEdit} onChange={() => qc.invalidateQueries({ queryKey: ['page', p.id] })} />
+          <PageDecor page={p} canEdit={editing} onChange={() => qc.invalidateQueries({ queryKey: ['page', p.id] })} />
           <textarea
             ref={titleRef}
             className="page-title"
             rows={1}
             value={title}
-            readOnly={!canEdit}
+            readOnly={!editing}
             placeholder={tr('Untitled')}
             onChange={(e) => setTitle(e.target.value.replace(/\n/g, ''))}
             onBlur={saveTitle}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+              if (editing && e.key === 'Enter') {
                 e.preventDefault()
                 ;(document.querySelector('.ProseMirror') as HTMLElement | null)?.focus()
               }
@@ -448,11 +466,11 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
               </>
             )}
             <VerificationBadge pageId={p.id} onClick={canEdit ? () => setVerifyOpen(true) : undefined} />
-            <PageStatus pageId={p.id} status={p.pageStatus} canEdit={canEdit} open={statusOpen} onOpenChange={setStatusOpen} />
-            {canEdit && !p.draft && p.kind !== 'folder' && <MinorEditToggle pageId={p.id} />}
+            <PageStatus pageId={p.id} status={p.pageStatus} canEdit={editing} open={editing && statusOpen} onOpenChange={setStatusOpen} />
+            {editing && !p.draft && p.kind !== 'folder' && <MinorEditToggle pageId={p.id} />}
             {!canEdit && <span className="badge">{tr('Read only')}</span>}
           </div>
-          <PageProperties page={p} canEdit={canEdit} adding={addingProp} onAddingDone={() => setAddingProp(false)} />
+          <PageProperties page={p} canEdit={editing} adding={editing && addingProp} onAddingDone={() => setAddingProp(false)} />
           {p.access.archivedPage && (
             <div className="archived-banner">
               <Archive size={15} />
@@ -490,7 +508,7 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
             key={p.id}
             pageId={p.id}
             user={user}
-            editable={canEdit}
+            editable={editing}
             onPresence={onPresence}
             onStats={onStats}
             onCommentClick={onCommentClick}
@@ -528,12 +546,12 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
                 <Link to={`/labels/${encodeURIComponent(l)}`} style={{ color: 'inherit' }}>
                   {l}
                 </Link>
-                {canEdit && (
+                {editing && (
                   <X size={11} style={{ cursor: 'pointer' }} onClick={() => saveLabels(p.labels.filter((x) => x !== l))} />
                 )}
               </span>
             ))}
-            {canEdit &&
+            {editing &&
               (labelInput === null ? (
                 <button className="btn btn-ghost btn-sm" onClick={() => setLabelInput('')}>{tr('+ Add label')}</button>
               ) : (

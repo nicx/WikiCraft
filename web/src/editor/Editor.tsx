@@ -116,14 +116,14 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
   const me = useMemo(() => ({ name: user?.name ?? tr('Guest'), color: userColor(user?.id ?? 'guest') }), [user])
 
   const upload = async (editor: TEditor, files: File[], asImage: boolean) => {
-    if (!files.length) return
+    if (!editor.isEditable || !files.length) return
     const rows = await uploadFiles(pageId, files)
     const nodes = rows.map((a) =>
       asImage && a.mediaType.startsWith('image/')
         ? { type: 'image', attrs: { src: `/api/attachments/${a.id}/content`, alt: a.filename } }
         : { type: 'attachment', attrs: { href: `/api/attachments/${a.id}/content`, name: a.filename } },
     )
-    editor.chain().focus().insertContent(nodes).run()
+    if (!editor.isDestroyed && editor.isEditable) editor.chain().focus().insertContent(nodes).run()
   }
 
   const editorRef = useRef<TEditor | null>(null)
@@ -149,35 +149,40 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
         // the editable area is a role=textbox: give it a name for screen readers
         attributes: { 'aria-label': tr('Page content') },
         handlePaste: (_view, event) => {
+          const ed = editorRef.current
+          if (!ed?.isEditable) return false
           const files = Array.from(event.clipboardData?.files ?? [])
-          if (files.length && editorRef.current) {
-            upload(editorRef.current, files, true)
+          if (files.length) {
+            upload(ed, files, true)
             return true
           }
           // Markdown text (from a .md file, a chat, a terminal) becomes formatted content
-          const ed = editorRef.current
           const text = event.clipboardData?.getData('text/plain') ?? ''
           const html = event.clipboardData?.getData('text/html') ?? ''
           // a single issue address: an issue chip with its title and status
-          const issue = ed && !ed.isActive('codeBlock') && !/\s/.test(text.trim()) ? issueRef(text, true) : null
-          if (ed && issue) {
+          const issue = !ed.isActive('codeBlock') && !/\s/.test(text.trim()) ? issueRef(text, true) : null
+          if (issue) {
             event.preventDefault()
             ed.chain().focus().insertContent([{ type: 'issue', attrs: issue }, { type: 'text', text: ' ' }]).run()
             return true
           }
           // cells from a spreadsheet without HTML on the clipboard: a table (first row as header)
-          const rows = ed && !hasRichHtml(html) && !ed.isActive('codeBlock') && !ed.isActive('table') ? tsvRows(text) : null
-          if (ed && rows) {
+          const rows = !hasRichHtml(html) && !ed.isActive('codeBlock') && !ed.isActive('table') ? tsvRows(text) : null
+          if (rows) {
             event.preventDefault()
             ed.chain().focus().insertContent(tsvTable(rows) as never).run()
             return true
           }
-          if (ed && looksLikeMarkdown(text) && !hasRichHtml(html) && !ed.isActive('codeBlock')) {
+          if (looksLikeMarkdown(text) && !hasRichHtml(html) && !ed.isActive('codeBlock')) {
             event.preventDefault()
             api
               .post<{ content: { content?: unknown[] } }>('/markdown', { markdown: text })
-              .then((r) => ed.chain().focus().insertContent((r.content.content ?? []) as never).run())
-              .catch(() => ed.chain().focus().insertContent(text).run())
+              .then((r) => {
+                if (!ed.isDestroyed && ed.isEditable) ed.chain().focus().insertContent((r.content.content ?? []) as never).run()
+              })
+              .catch(() => {
+                if (!ed.isDestroyed && ed.isEditable) ed.chain().focus().insertContent(text).run()
+              })
             return true
           }
           return false
@@ -372,7 +377,7 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
           <button type="button" className="icon-btn" title={tr('Show the formatting toolbar')} aria-label={tr('Show the formatting toolbar')} onClick={() => toggleToolbar(true)}><PanelTopOpen size={15} /></button>
         </div>
       ))}
-      {find && editor && <FindBar key={`${find.replace}-${find.initial}`} editor={editor} withReplace={find.replace} initial={find.initial} onClose={() => setFind(null)} />}
+      {find && editor && <FindBar key={`${isEditable && find.replace}-${find.initial}`} editor={editor} withReplace={isEditable && find.replace} initial={find.initial} onClose={() => setFind(null)} />}
       {!synced && (
         <div className="row faint" style={{ padding: '12px 0' }}>
           <div className="spinner" /> {status === 'disconnected' ? tr('Reconnecting…') : tr('Loading document…')}
