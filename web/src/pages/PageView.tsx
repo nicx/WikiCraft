@@ -77,7 +77,7 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
   const [editingOverride, setEditingOverride] = useState<{ pageId: string; editing: boolean } | null>(null)
   const isNew = params.get('new') === '1'
   const canEdit = !!page.data?.access.edit
-  const defaultMode = me.data?.pageOpenMode ?? me.data?.workspace?.defaultPageOpenMode ?? 'read'
+  const defaultMode = me.data?.pageOpenMode ?? me.data?.workspace?.defaultPageOpenMode ?? 'edit'
   const editing = canEdit && (editingOverride && editingOverride.pageId === id ? editingOverride.editing : isNew || defaultMode === 'edit')
   const [labelInput, setLabelInput] = useState<string | null>(null)
   const labelSuggest = useQuery({

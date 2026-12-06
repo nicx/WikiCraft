@@ -258,7 +258,7 @@ function LookSettings() {
         </div>
         <div className="field" style={{ marginBottom: 0 }}>
           <label htmlFor="ws-page-mode">{tr('Default page mode')}</label>
-          <select id="ws-page-mode" className="input" value={ws.defaultPageOpenMode ?? 'read'} onChange={(e) => save({ defaultPageOpenMode: e.target.value }, tr('Saved'))}>
+          <select id="ws-page-mode" className="input" value={ws.defaultPageOpenMode ?? 'edit'} onChange={(e) => save({ defaultPageOpenMode: e.target.value }, tr('Saved'))}>
             <option value="read">{tr('Reading mode')}</option>
             <option value="edit">{tr('Editing mode')}</option>
           </select>

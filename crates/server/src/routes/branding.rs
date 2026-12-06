@@ -112,7 +112,7 @@ pub async fn rename(State(state): State<AppState>, CurrentUser(admin): CurrentUs
         changed.insert("defaultLanguage".into(), json!(clean_language(l)?.unwrap_or_default()));
     }
     if let Some(mode) = &req.default_page_open_mode {
-        changed.insert("defaultPageOpenMode".into(), json!(clean_page_open_mode(mode)?.unwrap_or_else(|| "read".into())));
+        changed.insert("defaultPageOpenMode".into(), json!(clean_page_open_mode(mode)?.unwrap_or_else(|| "edit".into())));
     }
     if !changed.is_empty() {
         sqlx::query("UPDATE workspaces SET settings = settings || $2 WHERE id = $1").bind(ws).bind(Value::Object(changed.clone())).execute(&state.db).await?;
@@ -153,7 +153,7 @@ pub async fn date_format(state: &AppState, ws: Uuid) -> ApiResult<String> {
 pub async fn look(state: &AppState, ws: Uuid) -> ApiResult<serde_json::Map<String, Value>> {
     let (color, format, tz, lang, mode): (Option<String>, Option<String>, Option<String>, Option<String>, String) = sqlx::query_as(
         "SELECT NULLIF(settings->>'accentColor', ''), settings->>'dateFormat', NULLIF(settings->>'timeZone', ''), NULLIF(settings->>'defaultLanguage', ''),
-                COALESCE(settings->>'defaultPageOpenMode', 'read') FROM workspaces WHERE id = $1",
+                COALESCE(settings->>'defaultPageOpenMode', 'edit') FROM workspaces WHERE id = $1",
     )
     .bind(ws)
     .fetch_optional(&state.db)
@@ -161,7 +161,7 @@ pub async fn look(state: &AppState, ws: Uuid) -> ApiResult<serde_json::Map<Strin
     .unwrap_or_default();
     let mut out = serde_json::Map::new();
     out.insert("defaultLanguage".into(), json!(lang));
-    out.insert("defaultPageOpenMode".into(), json!(if mode == "edit" { "edit" } else { "read" }));
+    out.insert("defaultPageOpenMode".into(), json!(if mode == "read" { "read" } else { "edit" }));
     out.insert("accentColor".into(), json!(color));
     out.insert("dateFormat".into(), json!(format.unwrap_or_else(|| "auto".into())));
     out.insert("timeZone".into(), json!(tz));

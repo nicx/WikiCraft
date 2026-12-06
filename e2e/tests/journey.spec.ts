@@ -77,10 +77,8 @@ test('owner creates a space and a page with rich content', async ({ browser }) =
   })
   pageId = created
   pageUrl = `/pages/${created}`
+  // pages open ready for editing (the workspace default)
   await page.goto(pageUrl)
-  await expect(page.locator('.page-title')).not.toBeEditable()
-  await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'false')
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
   const editor = page.locator('.ProseMirror[contenteditable="true"]')
   await expect(editor).toBeVisible({ timeout: 20_000 })
   // the address bar shows the readable address
@@ -113,24 +111,30 @@ test('page mode inherits the workspace setting and can be overridden in the prof
   const page = await ctx.newPage()
   await page.goto('/admin')
   const workspaceMode = page.getByLabel('Default page mode')
-  await expect(workspaceMode).toHaveValue('read')
-  await workspaceMode.selectOption('edit')
   await expect(workspaceMode).toHaveValue('edit')
+  await workspaceMode.selectOption('read')
+  await expect(workspaceMode).toHaveValue('read')
   await page.goto(pageUrl)
+  await expect(page.locator('.page-title')).not.toBeEditable()
+  await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'false')
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'true')
 
   await page.goto('/settings')
   const profileMode = page.getByLabel('Open pages in')
   await expect(profileMode).toHaveValue('')
-  await profileMode.selectOption('read')
-  await expect(profileMode).toHaveValue('read')
+  await profileMode.selectOption('edit')
+  await expect(profileMode).toHaveValue('edit')
   await page.goto(pageUrl)
-  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+  await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'true')
 
-  // The rest of the editing journey uses the workspace's opt-in to immediate editing.
+  // back to the defaults: the rest of the journey edits right away
   await page.goto('/settings')
   await profileMode.selectOption('')
   await expect(profileMode).toHaveValue('')
+  await page.goto('/admin')
+  await workspaceMode.selectOption('edit')
+  await expect(workspaceMode).toHaveValue('edit')
   await page.goto(pageUrl)
   await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'true')
   await ctx.close()

@@ -1250,7 +1250,7 @@ async fn workspace_look_and_dates() {
     assert_eq!(st, 200);
     assert_eq!(
         w,
-        json!({"name": "Acme", "accentColor": "#0e7c66", "dateFormat": "dd.mm.yyyy", "timeZone": "Europe/Zurich", "defaultLanguage": null, "defaultPageOpenMode": "read"})
+        json!({"name": "Acme", "accentColor": "#0e7c66", "dateFormat": "dd.mm.yyyy", "timeZone": "Europe/Zurich", "defaultLanguage": null, "defaultPageOpenMode": "edit"})
     );
     let (_, me) = app.get(&bob, "/me").await;
     assert_eq!((me["workspace"]["accentColor"].as_str(), me["workspace"]["timeZone"].as_str()), (Some("#0e7c66"), Some("Europe/Zurich")));
@@ -1573,22 +1573,22 @@ async fn page_open_mode() {
     let owner = app.setup().await;
     let (member, _) = app.user(&owner, "pia@acme.test", "member").await;
     let (_, me) = app.get(&member, "/me").await;
-    assert_eq!((&me["pageOpenMode"], &me["workspace"]["defaultPageOpenMode"]), (&Value::Null, &json!("read")), "pages open for reading");
+    assert_eq!((&me["pageOpenMode"], &me["workspace"]["defaultPageOpenMode"]), (&Value::Null, &json!("edit")), "pages open for editing, as before");
     // the workspace default (admins) …
-    assert_eq!(app.put(&member, "/admin/workspace", json!({"defaultPageOpenMode": "edit"})).await.0, 403);
+    assert_eq!(app.put(&member, "/admin/workspace", json!({"defaultPageOpenMode": "read"})).await.0, 403);
     assert_eq!(app.put(&owner, "/admin/workspace", json!({"defaultPageOpenMode": "write"})).await.0, 400);
-    let (st, ws) = app.put(&owner, "/admin/workspace", json!({"defaultPageOpenMode": "edit"})).await;
+    let (st, ws) = app.put(&owner, "/admin/workspace", json!({"defaultPageOpenMode": "read"})).await;
     assert_eq!(st, 200, "{ws}");
-    assert_eq!(app.get(&member, "/me").await.1["workspace"]["defaultPageOpenMode"], "edit");
+    assert_eq!(app.get(&member, "/me").await.1["workspace"]["defaultPageOpenMode"], "read");
     // … and the person's own choice, which an empty value clears
     assert_eq!(app.put(&member, "/me/profile", json!({"pageOpenMode": "write"})).await.0, 400);
-    assert_eq!(app.put(&member, "/me/profile", json!({"pageOpenMode": "read"})).await.0, 200);
-    assert_eq!(app.get(&member, "/me").await.1["pageOpenMode"], "read");
+    assert_eq!(app.put(&member, "/me/profile", json!({"pageOpenMode": "edit"})).await.0, 200);
+    assert_eq!(app.get(&member, "/me").await.1["pageOpenMode"], "edit");
     assert_eq!(app.get(&owner, "/me").await.1["pageOpenMode"], Value::Null, "per person");
     assert_eq!(app.put(&member, "/me/profile", json!({"pageOpenMode": ""})).await.0, 200);
     assert_eq!(app.get(&member, "/me").await.1["pageOpenMode"], Value::Null);
     assert_eq!(app.put(&owner, "/admin/workspace", json!({"defaultPageOpenMode": ""})).await.0, 200);
-    assert_eq!(app.get(&member, "/me").await.1["workspace"]["defaultPageOpenMode"], "read");
+    assert_eq!(app.get(&member, "/me").await.1["workspace"]["defaultPageOpenMode"], "edit");
 }
 
 #[tokio::test(flavor = "multi_thread")]
