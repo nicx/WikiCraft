@@ -121,6 +121,7 @@ export default function SpaceSettings() {
 function Details({ space }: { space: Space }) {
   const qc = useQueryClient()
   const toast = useToast()
+  const features = useFeatures()
   const [name, setName] = useState(space.name)
   const [description, setDescription] = useState(space.description ?? '')
   const [category, setCategory] = useState(space.category ?? '')
@@ -181,7 +182,7 @@ function Details({ space }: { space: Space }) {
         <TemplateList spaceKey={space.key} />
       </div>
       {!space.personalOwnerId && <SpaceOwner space={space} />}
-      {!space.personalOwnerId && <CopySpace space={space} />}
+      {!space.personalOwnerId && features.memberSpaceCreation === true && <CopySpace space={space} />}
       <div className="card danger-zone" style={{ marginTop: 28 }}>
         <b>{tr('Archive this space')}</b>
         <p className="muted small" style={{ margin: '4px 0 10px' }}>{tr('Archived spaces are read-only and leave search and the space list. Workspace admins can restore them under Admin → Spaces.')}</p>

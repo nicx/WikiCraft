@@ -35,7 +35,7 @@ async fn restricted(state: &AppState, page: Uuid) -> ApiResult<bool> {
 
 /// Workspace-wide switches an admin can turn off (all on by default), stored in
 /// `workspaces.settings`.
-pub const SWITCHES: [&str; 4] = ["publicLinks", "exports", "ai", "personalSpaces"];
+pub const SWITCHES: [&str; 5] = ["publicLinks", "exports", "ai", "personalSpaces", "memberSpaceCreation"];
 
 /// Whether the workspace switch `key` (one of [`SWITCHES`]) is on.
 pub async fn switch_on(state: &AppState, ws: Uuid, key: &str) -> ApiResult<bool> {
@@ -179,7 +179,7 @@ async fn switches(state: &AppState, ws: Uuid) -> ApiResult<serde_json::Map<Strin
 }
 
 /// `GET|PUT /api/admin/settings` — workspace-wide switches (`{publicLinks, exports, ai,
-/// personalSpaces}`; a PUT changes the ones it names).
+/// personalSpaces, memberSpaceCreation}`; a PUT changes the ones it names).
 pub async fn get_settings(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> ApiResult<Json<Value>> {
     require_admin(&user)?;
     let mut out = switches(&state, user.workspace_id).await?;
@@ -342,12 +342,14 @@ pub async fn features(State(state): State<AppState>, CurrentUser(user): CurrentU
     let mut f = switches(&state, user.workspace_id).await?;
     if user.is_admin() {
         f.insert("exports".into(), Value::Bool(true));
+        f.insert("memberSpaceCreation".into(), Value::Bool(true));
     }
     let ai_configured = crate::llm::setup(&state.config).is_some();
     let ai = f.get("ai").and_then(Value::as_bool).unwrap_or(false) && ai_configured;
     f.insert("ai".into(), Value::Bool(ai));
     if user.is_guest() {
         f.insert("personalSpaces".into(), Value::Bool(false));
+        f.insert("memberSpaceCreation".into(), Value::Bool(false));
     }
     f.insert("viewerList".into(), Value::Bool(viewer_list_on(&state, user.workspace_id).await?));
     f.insert("drawioUrl".into(), json!(drawio_url(&state, user.workspace_id).await?));

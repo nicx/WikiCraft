@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api, ApiError, formatDate } from '../api'
-import { Logo, Spinner } from '../ui'
+import { Logo, Spinner, useMe } from '../ui'
 
 interface PublicPage {
   id: string
@@ -19,6 +19,7 @@ interface PublicPage {
 /** `/s/:token[/:pageId]` — read-only view of a publicly shared page, no account needed. */
 export default function PublicPageView() {
   const { token, pageId } = useParams()
+  const workspaceName = useMe().data?.workspace?.name
   const navigate = useNavigate()
   const q = useQuery({
     queryKey: ['public', token, pageId],
@@ -30,8 +31,8 @@ export default function PublicPageView() {
   const [unlockError, setUnlockError] = useState<string | null>(null)
   const [unlocking, setUnlocking] = useState(false)
   useEffect(() => {
-    if (q.data) document.title = `${q.data.title} · ${q.data.spaceName}`
-  }, [q.data])
+    document.title = q.data ? `${q.data.title} · ${q.data.spaceName}` : workspaceName || 'WikiCraft'
+  }, [q.data, workspaceName])
   if (q.isLoading) return <div className="public-shell"><Spinner /></div>
   if (q.error instanceof ApiError && q.error.status === 401) {
     const unlock = async (e: React.FormEvent) => {

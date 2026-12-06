@@ -302,6 +302,7 @@ op("/admin/workspace", "put", "Admin", "Rename the workspace and set its look: a
 op("/admin/workspace/logo", "post", "Admin", "Upload the workspace logo (PNG, JPEG or WebP, up to 1 MB)", req=body(obj({"file": {"type": "string", "format": "binary"}}), "multipart/form-data"), res=resp(obj({"logoVersion": txt})))
 op("/admin/workspace/logo", "delete", "Admin", "Remove the workspace logo")
 op("/workspace/logo", "get", "Admin", "The workspace logo image", public=True)
+op("/workspace/favicon", "get", "Admin", "The workspace logo as a 64×64 PNG browser icon (redirects to /favicon.svg without a logo)", public=True)
 op("/admin/mail", "get", "Admin", "E-mail configuration and outbox status")
 op("/admin/mail/test", "post", "Admin", "Send a test e-mail", req=body(obj({"to": txt})))
 op("/admin/webhooks", "get", "Webhooks", "Webhooks and available events", res=resp(obj({"hooks": arr(S("Webhook")), "events": arr(txt)})))

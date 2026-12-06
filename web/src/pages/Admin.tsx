@@ -501,6 +501,9 @@ function WorkspaceSettings() {
         <input type="checkbox" checked={s.personalSpaces} onChange={(e) => set('personalSpaces', e.target.checked, e.target.checked ? tr('People can create personal spaces') : tr('No new personal spaces'))} />{tr('Personal spaces (a private space per person for drafts and notes)')}</label>
       <p className="faint small" style={{ margin: '2px 0 12px 24px' }}>{tr('Turning this off stops new personal spaces; existing ones stay.')}</p>
       <label className="row">
+        <input type="checkbox" checked={s.memberSpaceCreation !== false} onChange={(e) => set('memberSpaceCreation', e.target.checked, tr('Saved'))} />{tr('Allow workspace members to create spaces')}</label>
+      <p className="faint small" style={{ margin: '2px 0 12px 24px' }}>{tr('When off, only workspace administrators can create or copy spaces, including personal spaces. Existing spaces are unaffected.')}</p>
+      <label className="row">
         <input type="checkbox" checked={s.viewerList} onChange={(e) => set('viewerList', e.target.checked, e.target.checked ? tr('Editors can see who viewed a page') : tr('Viewer lists are off'))} />{tr('Show who viewed a page (to the people who can edit it)')}</label>
       <p className="faint small" style={{ margin: '2px 0 12px 24px' }}>{tr('Off by default: it shows people\'s reading habits. View counts are always shown.')}</p>
       <div className="field">

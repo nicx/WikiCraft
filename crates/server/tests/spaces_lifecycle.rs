@@ -5,6 +5,29 @@ mod common;
 use serde_json::{Value, json};
 
 #[tokio::test(flavor = "multi_thread")]
+async fn workspace_can_reserve_new_spaces_for_admins() {
+    let app = common::spawn().await;
+    let owner = app.setup().await;
+    let (member, _) = app.user(&owner, "member@acme.test", "member").await;
+    let (other, _) = app.user(&owner, "other@acme.test", "member").await;
+    let (admin, _) = app.user(&owner, "admin@acme.test", "admin").await;
+
+    assert_eq!(app.post(&member, "/spaces", json!({"key": "TEAM", "name": "Team"})).await.0, 201);
+    assert_eq!(app.post(&member, "/me/space", json!({})).await.0, 201);
+    assert_eq!(app.put(&owner, "/admin/settings", json!({"memberSpaceCreation": false})).await.0, 200);
+
+    assert_eq!(app.get(&member, "/features").await.1["memberSpaceCreation"], false);
+    assert_eq!(app.get(&admin, "/features").await.1["memberSpaceCreation"], true);
+    assert_eq!(app.post(&member, "/spaces", json!({"key": "DENIED", "name": "Denied"})).await.0, 403);
+    assert_eq!(app.post(&member, "/spaces/TEAM/copy", json!({"key": "COPY", "name": "Copy"})).await.0, 403);
+    assert_eq!(app.post(&member, "/me/space", json!({})).await.0, 200);
+    assert_eq!(app.post(&other, "/me/space", json!({})).await.0, 403);
+    assert_eq!(app.post(&admin, "/spaces", json!({"key": "ADMIN", "name": "Admin"})).await.0, 201);
+    assert_eq!(app.post(&admin, "/spaces/ADMIN/copy", json!({"key": "COPY", "name": "Copy"})).await.0, 201);
+    assert_eq!(app.post(&admin, "/me/space", json!({})).await.0, 201);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn archive_is_read_only_and_delete_needs_archive_and_confirmation() {
     let app = common::spawn().await;
     let owner = app.setup().await;

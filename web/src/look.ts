@@ -105,9 +105,7 @@ function render() {
 export function applyFavicon(logoVersion: string | null | undefined) {
   const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
   if (!link) return
-  const href = logoVersion ? `/api/workspace/logo?v=${encodeURIComponent(logoVersion)}` : '/favicon.svg'
+  const href = logoVersion ? `/api/workspace/favicon?v=${encodeURIComponent(logoVersion)}` : '/api/workspace/favicon'
   if (link.getAttribute('href') === href) return
   link.setAttribute('href', href)
-  if (logoVersion) link.removeAttribute('type')
-  else link.setAttribute('type', 'image/svg+xml')
 }
