@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Share2, ThumbsUp, Star, MessageSquare, Paperclip, History as HistoryIcon, Lock, MoreHorizontal, Download, Copy, Trash2, ChevronRight, Maximize2, Tag, X, Eye, EyeOff, Printer, LayoutTemplate, FileText, BadgeCheck, UserCheck, Archive, RotateCcw, UserCog, CircleDot, FolderInput, ListPlus, Pin, SquarePen, Check } from 'lucide-react'
 import { NoAccess, OwnerDialog, RequestReviewDialog, VerificationBadge, VerifyDialog } from '../components/Verification'
-import { ApiError, api, can, formatDate, type Backlink, type Page, type Space } from '../api'
+import { ApiError, api, can, formatDate, type Backlink, type InlineComment, type Page, type Space } from '../api'
 import Backlinks from '../components/Backlinks'
 import { wikiPath, wikiPathKey } from '../pagePath'
 import { PageDecor } from '../components/PageDecor'
@@ -71,7 +71,7 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
   const [reviewOpen, setReviewOpen] = useState(false)
   const [ownerOpen, setOwnerOpen] = useState(false)
   const [focusComment, setFocusComment] = useState<string | null>(null)
-  const [pendingComment, setPendingComment] = useState<{ text: string; apply: (id: string) => void } | null>(null)
+  const [pendingComment, setPendingComment] = useState<InlineComment | null>(null)
   const [words, setWords] = useState(0)
   const [title, setTitle] = useState('')
   const [editingOverride, setEditingOverride] = useState<{ pageId: string; editing: boolean } | null>(null)
@@ -93,6 +93,8 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
   }, [page.data?.id, page.data?.title])
   useEffect(() => {
     setPanel(null)
+    setPendingComment(null)
+    setFocusComment(null)
     setPresence([])
     setEditingOverride(null)
   }, [id])
@@ -132,10 +134,17 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
     setPanel('comments')
     setFocusComment(cid)
   }, [])
-  const onRequestComment = useCallback((text: string, apply: (id: string) => void) => {
+  const onRequestComment = useCallback((inline: InlineComment) => {
     setPanel('comments')
-    setPendingComment({ text, apply })
+    setFocusComment(null)
+    setPendingComment(inline)
   }, [])
+
+  const changePanel = (next: Panel) => {
+    setPanel(next)
+    setPendingComment(null)
+    setFocusComment(null)
+  }
 
   if (page.isLoading) return <div className="page-wrap"><Spinner /></div>
   if (page.error) {
@@ -259,10 +268,10 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
               <Star size={16} fill={p.favorite ? 'currentColor' : 'none'} />
             </button>
           )}
-          <button className={`icon-btn ${panel === 'comments' ? 'active' : ''}`} title={tr('Comments')} onClick={() => setPanel(panel === 'comments' ? null : 'comments')}>
+          <button className={`icon-btn ${panel === 'comments' ? 'active' : ''}`} title={tr('Comments')} onClick={() => changePanel(panel === 'comments' ? null : 'comments')}>
             <MessageSquare size={16} />
           </button>
-          <button className={`icon-btn ${panel === 'attachments' ? 'active' : ''}`} title={tr('Attachments')} onClick={() => setPanel(panel === 'attachments' ? null : 'attachments')}>
+          <button className={`icon-btn ${panel === 'attachments' ? 'active' : ''}`} title={tr('Attachments')} onClick={() => changePanel(panel === 'attachments' ? null : 'attachments')}>
             <Paperclip size={16} />
           </button>
           <Link className="icon-btn" title={tr('Page history')} to={`/pages/${p.id}/history`}>
@@ -593,7 +602,8 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
           focus={focusComment}
           pending={pendingComment}
           onPendingDone={() => setPendingComment(null)}
-          onClose={() => setPanel(null)}
+          onClearFocus={() => setFocusComment(null)}
+          onClose={() => changePanel(null)}
         />
       )}
       {panel === 'attachments' && <AttachmentsPanel page={p} onClose={() => setPanel(null)} />}

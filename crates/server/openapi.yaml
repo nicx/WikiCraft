@@ -7083,6 +7083,25 @@ paths:
       - {}
       - session: []
       - token: []
+  /workspace/favicon:
+    get:
+      tags:
+      - Admin
+      summary: The workspace logo as a 64×64 PNG browser icon (redirects to /favicon.svg without a logo)
+      operationId: get_workspace_favicon
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - {}
+      - session: []
+      - token: []
   /admin/mail:
     get:
       tags:

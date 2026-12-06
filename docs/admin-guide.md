@@ -57,8 +57,10 @@ The first visit shows the setup wizard: workspace name and the **owner** account
 else is configured afterwards:
 
 - *Administration → Overview*: workspace name and logo, announcement banner, sharing and feature
-  switches (public links, exports, *Ask the wiki*, personal spaces, who viewed a page), how long
+  switches (public links, exports, *Ask the wiki*, personal spaces, space creation, who viewed a page), how long
   trashed pages are kept, e-mail status and a test message, usage numbers.
+  Turn off *Allow workspace members to create spaces* to limit creating and copying spaces to
+  workspace administrators, including creation of personal spaces where enabled.
 - *Administration → Overview → Look and dates*: an accent colour for buttons, links and
   highlights (adjusted per theme so text stays readable), how dates are written (each reader's
   language, or a fixed pattern such as `DD.MM.YYYY`, also in exported report tables) and the

@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { useMemo, useState, type DragEvent } from 'react'
+import { useMemo, useState, type Dispatch, type DragEvent, type SetStateAction } from 'react'
 import { LineIcon, parseSymbol } from '../icons'
 import { useNavigate } from 'react-router-dom'
 import { useCurrentPageId } from '../pagePath'
@@ -16,13 +16,18 @@ interface TreeData {
 
 type DropPos = 'before' | 'after' | 'inside'
 
-export default function SpaceTree({ space }: { space: Space }) {
+interface Props {
+  space: Space
+  open: Record<string, boolean>
+  setOpen: Dispatch<SetStateAction<Record<string, boolean>>>
+}
+
+export default function SpaceTree({ space, open, setOpen }: Props) {
   const qc = useQueryClient()
   const nav = useNavigate()
   const toast = useToast()
   const active = useCurrentPageId()
   const tree = useQuery({ queryKey: ['tree', space.key], queryFn: () => api.get<TreeData>(`/spaces/${space.key}/tree`) })
-  const [open, setOpen] = useState<Record<string, boolean>>({})
   const [drag, setDrag] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ id: string; pos: DropPos } | null>(null)
   const canEdit = space.role === 'editor' || space.role === 'admin'
@@ -90,7 +95,14 @@ export default function SpaceTree({ space }: { space: Space }) {
           <div
             className={`tree-row ${active === n.id ? 'active' : ''} ${dropCls}`}
             style={{ paddingLeft: 4 + depth * 14 }}
-            onClick={() => (n.kind === 'link' && n.url ? window.open(n.url, '_blank', 'noopener,noreferrer') : nav(`/pages/${n.id}`))}
+            onClick={() => {
+              if (n.kind === 'link' && n.url) {
+                window.open(n.url, '_blank', 'noopener,noreferrer')
+                return
+              }
+              if (kids?.length && !open[n.id]) setOpen((o) => ({ ...o, [n.id]: true }))
+              nav(`/pages/${n.id}`, { state: { treeSpaceKey: space.key } })
+            }}
             draggable={canEdit && n.id !== tree.data?.homePageId}
             onDragStart={(e) => {
               setDrag(n.id)

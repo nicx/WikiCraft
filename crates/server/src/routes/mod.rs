@@ -83,6 +83,7 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/workspace", put(branding::rename))
         .route("/admin/workspace/logo", post(branding::upload_logo).delete(branding::delete_logo))
         .route("/workspace/logo", get(branding::logo))
+        .route("/workspace/favicon", get(branding::favicon))
         .route("/admin/announcement", put(announcement::put))
         .route("/me/preferences", get(account::get_preferences).put(account::put_preferences))
         .route("/me/space", get(spaces::my_space).post(spaces::create_my_space))

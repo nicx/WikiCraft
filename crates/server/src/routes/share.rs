@@ -35,7 +35,7 @@ async fn restricted(state: &AppState, page: Uuid) -> ApiResult<bool> {
 
 /// Workspace-wide switches an admin can turn off (all on by default), stored in
 /// `workspaces.settings`.
-pub const SWITCHES: [&str; 4] = ["publicLinks", "exports", "ai", "personalSpaces"];
+pub const SWITCHES: [&str; 5] = ["publicLinks", "exports", "ai", "personalSpaces", "memberSpaceCreation"];
 
 /// Whether the workspace switch `key` (one of [`SWITCHES`]) is on.
 pub async fn switch_on(state: &AppState, ws: Uuid, key: &str) -> ApiResult<bool> {
@@ -179,7 +179,7 @@ async fn switches(state: &AppState, ws: Uuid) -> ApiResult<serde_json::Map<Strin
 }
 
 /// `GET|PUT /api/admin/settings` — workspace-wide switches (`{publicLinks, exports, ai,
-/// personalSpaces}`; a PUT changes the ones it names).
+/// personalSpaces, memberSpaceCreation}`; a PUT changes the ones it names).
 pub async fn get_settings(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> ApiResult<Json<Value>> {
     require_admin(&user)?;
     let mut out = switches(&state, user.workspace_id).await?;
@@ -189,7 +189,10 @@ pub async fn get_settings(State(state): State<AppState>, CurrentUser(user): Curr
     out.insert("viewerList".into(), json!(viewer_list_on(&state, user.workspace_id).await?));
     let mfa: Option<String> =
         sqlx::query_scalar("SELECT settings->>'requireTwoFactor' FROM workspaces WHERE id = $1").bind(user.workspace_id).fetch_one(&state.db).await?;
-    out.insert("requireTwoFactor".into(), json!(mfa.unwrap_or_else(|| "off".into())));
+    let mfa = mfa.as_deref().unwrap_or("off");
+    let sso_only = super::security::sso_only(&state);
+    out.insert("requireTwoFactor".into(), json!(if mfa == "disabled" && !sso_only { "off" } else { mfa }));
+    out.insert("ssoOnly".into(), json!(sso_only));
     out.insert("drawioUrl".into(), json!(drawio_url(&state, user.workspace_id).await?));
     out.insert("attachments".into(), json!(crate::routes::attachments::upload_policy(&state, user.workspace_id).await?));
     out.insert("serverMaxUploadMb".into(), json!(state.config.max_upload_mb));
@@ -220,11 +223,13 @@ pub async fn put_settings(
     require_admin(&user)?;
     for (key, v) in &req {
         if key == "requireTwoFactor" {
-            // who must use two-factor authentication: nobody extra, admins, or everyone
             let v = v
                 .as_str()
-                .filter(|v| matches!(*v, "off" | "admins" | "everyone"))
-                .ok_or_else(|| ApiError::bad("requireTwoFactor must be off, admins or everyone"))?;
+                .filter(|v| matches!(*v, "off" | "admins" | "everyone" | "disabled"))
+                .ok_or_else(|| ApiError::bad("requireTwoFactor must be off, admins, everyone or disabled"))?;
+            if v == "disabled" && !super::security::sso_only(&state) {
+                return Err(ApiError::bad("local two-factor authentication can only be disabled on an SSO-only wiki"));
+            }
             sqlx::query("UPDATE workspaces SET settings = settings || jsonb_build_object('requireTwoFactor', $2::text) WHERE id = $1")
                 .bind(user.workspace_id)
                 .bind(v)
@@ -337,12 +342,14 @@ pub async fn features(State(state): State<AppState>, CurrentUser(user): CurrentU
     let mut f = switches(&state, user.workspace_id).await?;
     if user.is_admin() {
         f.insert("exports".into(), Value::Bool(true));
+        f.insert("memberSpaceCreation".into(), Value::Bool(true));
     }
     let ai_configured = crate::llm::setup(&state.config).is_some();
     let ai = f.get("ai").and_then(Value::as_bool).unwrap_or(false) && ai_configured;
     f.insert("ai".into(), Value::Bool(ai));
     if user.is_guest() {
         f.insert("personalSpaces".into(), Value::Bool(false));
+        f.insert("memberSpaceCreation".into(), Value::Bool(false));
     }
     f.insert("viewerList".into(), Value::Bool(viewer_list_on(&state, user.workspace_id).await?));
     f.insert("drawioUrl".into(), json!(drawio_url(&state, user.workspace_id).await?));

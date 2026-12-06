@@ -29,6 +29,13 @@ export default function App() {
   const setup = useQuery({ queryKey: ['setup'], queryFn: () => api.get<{ needsSetup: boolean }>('/setup') })
   const me = useMe()
   const loc = useLocation()
+  const workspaceName = me.data?.workspace?.name
+  const logoVersion = me.data?.workspace?.logoVersion
+  const isPublicShare = loc.pathname.startsWith('/s/')
+  useEffect(() => {
+    if (!isPublicShare) document.title = workspaceName || 'WikiCraft'
+  }, [workspaceName, isPublicShare])
+  useEffect(() => applyFavicon(logoVersion), [logoVersion])
   if (setup.isLoading || me.isLoading) {
     return (
       <div className="auth">
@@ -48,12 +55,11 @@ export default function App() {
   // the workspace's look and date conventions (idempotent; before anything renders a date)
   setDateConventions(me.data?.workspace?.dateFormat, me.data?.timeZone || me.data?.workspace?.timeZone)
   applyAccent(me.data?.workspace?.accentColor)
-  applyFavicon(me.data?.workspace?.logoVersion)
   const user = me.data?.user
   // anonymous visitors may read public spaces; everything else needs a login
   const publicPath = loc.pathname.startsWith('/pages/') || loc.pathname.startsWith('/spaces/') || loc.pathname.startsWith('/wiki/')
   // public share links: no account, no app chrome
-  if (loc.pathname.startsWith('/s/'))
+  if (isPublicShare)
     return (
       <Routes>
         <Route path="/s/:token" element={<PublicPageView />} />
