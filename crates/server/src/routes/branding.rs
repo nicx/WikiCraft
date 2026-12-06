@@ -221,15 +221,31 @@ pub async fn logo(State(state): State<AppState>, MaybeUser(user): MaybeUser) -> 
 /// Serve a small PNG for browser tabs, including on the initial HTML load.
 pub async fn favicon(State(state): State<AppState>, MaybeUser(user): MaybeUser, Query(query): Query<FaviconQuery>) -> ApiResult<Response> {
     let fallback = || ([(header::CACHE_CONTROL, "no-cache")], Redirect::temporary("/favicon.svg")).into_response();
+    // the address in index.html has no version: send browsers to the versioned (cacheable) one,
+    // so the logo isn't decoded and scaled on every page load
+    if query.v.is_none() {
+        let version: Option<String> = match &user {
+            Some(u) => logo_version(&state, u.workspace_id).await?,
+            None => sqlx::query_scalar("SELECT settings->'logo'->>'v' FROM workspaces ORDER BY created_at LIMIT 1").fetch_optional(&state.db).await?.flatten(),
+        };
+        return Ok(match version {
+            Some(v) if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => {
+                ([(header::CACHE_CONTROL, "no-cache")], Redirect::temporary(&format!("/api/workspace/favicon?v={v}"))).into_response()
+            }
+            _ => fallback(),
+        });
+    }
     let data = match logo_data(&state, user.as_ref()).await {
         Ok((_, data)) => data,
         Err(ApiError::NotFound(_)) => return Ok(fallback()),
         Err(err) => return Err(err),
     };
     let png = tokio::task::spawn_blocking(move || favicon_png(&data)).await.map_err(|err| ApiError::Internal(err.into()))?;
-    let cache_control = if query.v.is_some() { "private, max-age=300" } else { "private, no-cache" };
     Ok(match png {
-        Some(data) => ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, cache_control), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], data).into_response(),
+        Some(data) => {
+            ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "private, max-age=86400"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], data)
+                .into_response()
+        }
         None => fallback(),
     })
 }
