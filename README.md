@@ -123,6 +123,10 @@ cd web && npm run dev                     # http://127.0.0.1:5199
 Interface texts go through `t()` with the English text as the key; `node web/scripts/i18n.mjs
 check de fr` lists translations that are missing (see [translating](docs/translating.md)).
 
+Before opening a pull request, go through the checklist in [CLAUDE.md](CLAUDE.md): the checks CI
+runs, German and French translations, the OpenAPI spec and test expectations for new routes and
+fields, and keeping existing behaviour by default.
+
 ### Tests
 
 ```bash
