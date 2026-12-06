@@ -1,17 +1,20 @@
 //! Workspace branding: the workspace name and a logo shown in the header, on sign-in pages and
 //! on shared pages. The logo lives in blob storage; `workspaces.settings.logo` points to it.
 
+use std::io::Cursor;
+
 use axum::Json;
-use axum::extract::{Multipart, State};
+use axum::body::Bytes;
+use axum::extract::{Multipart, Query, State};
 use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::app::AppState;
 use crate::audit;
-use crate::auth::{CurrentUser, MaybeUser, require_admin};
+use crate::auth::{CurrentUser, MaybeUser, User, require_admin};
 use crate::error::{ApiError, ApiResult};
 
 const MAX_LOGO: usize = 1024 * 1024;
@@ -195,9 +198,8 @@ pub async fn logo_version(state: &AppState, ws: Uuid) -> ApiResult<Option<String
     Ok(sqlx::query_scalar("SELECT settings->'logo'->>'v' FROM workspaces WHERE id = $1").bind(ws).fetch_optional(&state.db).await?.flatten())
 }
 
-/// `GET /api/workspace/logo` — the logo image (public: sign-in and shared pages show it too).
-pub async fn logo(State(state): State<AppState>, MaybeUser(user): MaybeUser) -> ApiResult<Response> {
-    let row: Option<(Option<String>, Option<String>)> = match &user {
+async fn logo_data(state: &AppState, user: Option<&User>) -> ApiResult<(&'static str, Bytes)> {
+    let row: Option<(Option<String>, Option<String>)> = match user {
         Some(u) => sqlx::query_as("SELECT settings->'logo'->>'key', settings->'logo'->>'type' FROM workspaces WHERE id = $1").bind(u.workspace_id),
         None => sqlx::query_as("SELECT settings->'logo'->>'key', settings->'logo'->>'type' FROM workspaces ORDER BY created_at LIMIT 1"),
     }
@@ -207,7 +209,66 @@ pub async fn logo(State(state): State<AppState>, MaybeUser(user): MaybeUser) -> 
     // only types we accepted on upload are ever served
     let kind = ["image/png", "image/jpeg", "image/webp"].into_iter().find(|k| *k == kind).ok_or(ApiError::NotFound("logo"))?;
     let data = state.blobs.get(&key).await.map_err(ApiError::Internal)?;
+    Ok((kind, data))
+}
+
+/// `GET /api/workspace/logo` — the logo image (public: sign-in and shared pages show it too).
+pub async fn logo(State(state): State<AppState>, MaybeUser(user): MaybeUser) -> ApiResult<Response> {
+    let (kind, data) = logo_data(&state, user.as_ref()).await?;
     Ok(([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "public, max-age=300"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], data).into_response())
+}
+
+/// Serve a small PNG for browser tabs, including on the initial HTML load.
+pub async fn favicon(State(state): State<AppState>, MaybeUser(user): MaybeUser, Query(query): Query<FaviconQuery>) -> ApiResult<Response> {
+    let fallback = || ([(header::CACHE_CONTROL, "no-cache")], Redirect::temporary("/favicon.svg")).into_response();
+    // the address in index.html has no version: send browsers to the versioned (cacheable) one,
+    // so the logo isn't decoded and scaled on every page load
+    if query.v.is_none() {
+        let version: Option<String> = match &user {
+            Some(u) => logo_version(&state, u.workspace_id).await?,
+            None => sqlx::query_scalar("SELECT settings->'logo'->>'v' FROM workspaces ORDER BY created_at LIMIT 1").fetch_optional(&state.db).await?.flatten(),
+        };
+        return Ok(match version {
+            Some(v) if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => {
+                ([(header::CACHE_CONTROL, "no-cache")], Redirect::temporary(&format!("/api/workspace/favicon?v={v}"))).into_response()
+            }
+            _ => fallback(),
+        });
+    }
+    let data = match logo_data(&state, user.as_ref()).await {
+        Ok((_, data)) => data,
+        Err(ApiError::NotFound(_)) => return Ok(fallback()),
+        Err(err) => return Err(err),
+    };
+    let png = tokio::task::spawn_blocking(move || favicon_png(&data)).await.map_err(|err| ApiError::Internal(err.into()))?;
+    Ok(match png {
+        Some(data) => {
+            ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "private, max-age=86400"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], data)
+                .into_response()
+        }
+        None => fallback(),
+    })
+}
+
+#[derive(Deserialize)]
+pub struct FaviconQuery {
+    v: Option<String>,
+}
+
+fn favicon_png(data: &[u8]) -> Option<Vec<u8>> {
+    const SIZE: u32 = 64;
+    let mut reader = image::ImageReader::new(Cursor::new(data)).with_guessed_format().ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(10_000);
+    limits.max_image_height = Some(10_000);
+    limits.max_alloc = Some(64 << 20);
+    reader.limits(limits);
+    let logo = reader.decode().ok()?.resize(SIZE, SIZE, image::imageops::FilterType::Lanczos3).into_rgba8();
+    let mut icon = image::RgbaImage::new(SIZE, SIZE);
+    image::imageops::replace(&mut icon, &logo, i64::from((SIZE - logo.width()) / 2), i64::from((SIZE - logo.height()) / 2));
+    let mut out = Cursor::new(Vec::new());
+    icon.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
 }
 
 #[cfg(test)]

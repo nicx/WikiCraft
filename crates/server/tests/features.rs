@@ -718,8 +718,31 @@ async fn workspace_name_and_logo() {
     assert_eq!(r.headers()["content-type"], "image/png");
     assert_eq!(r.headers()["x-content-type-options"], "nosniff");
     assert_eq!(r.bytes().await.unwrap().to_vec(), png);
+
+    // the browser icon: the unversioned address (index.html) redirects to the cacheable one
+    let no_redirect = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+    let favicon = |path: &str| no_redirect.get(app.url(path)).send();
+    let r = favicon("/workspace/favicon").await.unwrap();
+    assert_eq!(r.status(), 307);
+    let versioned = r.headers()["location"].to_str().unwrap().to_string();
+    assert_eq!(versioned, format!("/api/workspace/favicon?v={}", me["workspace"]["logoVersion"].as_str().unwrap()));
+    // a logo that doesn't decode falls back to the built-in mark
+    assert_eq!(favicon(&versioned["/api".len()..]).await.unwrap().headers()["location"], "/favicon.svg");
+    // a real (wide) logo becomes a centred 64×64 PNG
+    let mut wide = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(200, 100, image::Rgba([255, 0, 0, 255])).write_to(&mut wide, image::ImageFormat::Png).unwrap();
+    assert_eq!(upload(&owner, wide.into_inner(), "logo.png").await.unwrap().status(), 200);
+    let (_, me) = app.get(&member, "/me").await;
+    let r = favicon(&format!("/workspace/favicon?v={}", me["workspace"]["logoVersion"].as_str().unwrap())).await.unwrap();
+    assert_eq!((r.status().as_u16(), r.headers()["content-type"].to_str().unwrap()), (200, "image/png"));
+    let icon = image::load_from_memory(&r.bytes().await.unwrap()).unwrap().into_rgba8();
+    assert_eq!(icon.dimensions(), (64, 64));
+    assert_eq!(icon.get_pixel(32, 2)[3], 0, "transparent padding above");
+    assert_eq!(icon.get_pixel(32, 32).0, [255, 0, 0, 255]);
+
     assert_eq!(app.delete(&owner, "/admin/workspace/logo").await, 204);
     assert_eq!(app.get(&common::client(), "/workspace/logo").await.0, 404);
+    assert_eq!(favicon("/workspace/favicon").await.unwrap().headers()["location"], "/favicon.svg");
 }
 
 #[tokio::test]
