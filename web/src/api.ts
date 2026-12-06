@@ -283,7 +283,8 @@ export interface PageProperty {
 
 export interface InlineComment {
   text?: string
-  anchor?: { from: unknown; to: unknown }
+  /** Yjs relative positions, and the quoted text with its context to find it again when they no longer resolve */
+  anchor?: { from: unknown; to: unknown; exact?: string; prefix?: string; suffix?: string }
 }
 
 export interface Comment {

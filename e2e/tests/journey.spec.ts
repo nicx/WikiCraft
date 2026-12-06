@@ -335,6 +335,15 @@ test('a commenter anchors a thread without editing the page', async ({ browser }
   await expect(anchor).toHaveText(phrase)
   await page.reload()
   await expect(anchor).toHaveText(phrase)
+
+  // REST edits (like task ticks and version restores) rewrite the whole document on the server:
+  // the relative anchor is gone, the quote finds the passage again
+  const current = await (await request.get(`/api${path}`)).json()
+  expect((await request.put(`/api${path}/content`, { headers, data: { content: current.content } })).status()).toBe(200)
+  await expect(page.locator('.ProseMirror')).toContainText('Intro sentence.')
+  await expect(anchor).toHaveText(phrase)
+  await page.reload()
+  await expect(anchor).toHaveText(phrase)
   await page.context().close()
   await ownerContext.close()
 })
