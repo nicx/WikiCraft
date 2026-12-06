@@ -220,10 +220,10 @@ pub async fn required(state: &AppState, user: Uuid) -> ApiResult<bool> {
             AND (u.totp_enabled_at IS NOT NULL OR EXISTS (SELECT 1 FROM passkeys WHERE user_id = $1))
          FROM users u JOIN workspaces w ON w.id = u.workspace_id WHERE u.id = $1",
     )
-        .bind(user)
-        .bind(sso_only(state))
-        .fetch_one(&state.db)
-        .await?)
+    .bind(user)
+    .bind(sso_only(state))
+    .fetch_one(&state.db)
+    .await?)
 }
 
 /// The second factors a user can use: `code` (authenticator app or recovery code), `passkey`.
