@@ -652,7 +652,7 @@ async fn feature_switches() {
     assert_eq!(st, 200, "{s}");
     assert_eq!(
         s,
-        json!({"publicLinks": true, "exports": false, "ai": true, "personalSpaces": false, "memberSpaceCreation": true, "trashRetentionDays": 0, "viewerList": false, "requireTwoFactor": "off", "drawioUrl": "https://embed.diagrams.net",
+        json!({"publicLinks": true, "exports": false, "ai": true, "personalSpaces": false, "memberSpaceCreation": true, "trashRetentionDays": 0, "viewerList": false, "requireTwoFactor": "off", "ssoOnly": false, "drawioUrl": "https://embed.diagrams.net",
             "attachments": {"maxFileMb": 512, "blockedTypes": [], "allowedTypes": [], "spaceQuotaMb": 0, "workspaceQuotaMb": 0},
             "serverMaxUploadMb": 512, "attachmentStorageBytes": 0, "newSpaces": {"defaultRole": "editor", "grants": []}})
     );
