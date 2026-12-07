@@ -1,8 +1,8 @@
 import { t as tr } from '../i18n'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Share2, ThumbsUp, Star, MessageSquare, Paperclip, History as HistoryIcon, Lock, MoreHorizontal, Download, Copy, Trash2, ChevronRight, Maximize2, Tag, X, Eye, EyeOff, Printer, LayoutTemplate, FileText, BadgeCheck, UserCheck, Archive, RotateCcw, UserCog, CircleDot, FolderInput, ListPlus, Pin, SquarePen, Check } from 'lucide-react'
+import { Share2, ThumbsUp, Star, MessageSquare, Paperclip, History as HistoryIcon, Lock, MoreHorizontal, Download, Copy, Trash2, ChevronRight, Maximize2, Tag, X, Eye, EyeOff, Printer, LayoutTemplate, FileText, BadgeCheck, UserCheck, Archive, RotateCcw, UserCog, CircleDot, FolderInput, ListPlus, Pin, SquarePen, Check, Presentation } from 'lucide-react'
 import { NoAccess, OwnerDialog, RequestReviewDialog, VerificationBadge, VerifyDialog } from '../components/Verification'
 import { ApiError, api, can, formatDate, type Backlink, type InlineComment, type Page, type Space } from '../api'
 import Backlinks from '../components/Backlinks'
@@ -24,6 +24,7 @@ import PlacePicker from '../components/PlacePicker'
 import { PageProperties } from '../components/PageProperties'
 
 type Panel = 'comments' | 'attachments' | null
+const Whiteboard = lazy(() => import('../components/Whiteboard'))
 
 /** Whether two (possibly percent-encoded) paths are the same; undefined if one doesn't decode. */
 function samePath(a: string, b: string): boolean | undefined {
@@ -77,6 +78,7 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
   const [editingOverride, setEditingOverride] = useState<{ pageId: string; editing: boolean } | null>(null)
   const isNew = params.get('new') === '1'
   const canEdit = !!page.data?.access.edit
+  const whiteboard = page.data?.kind === 'whiteboard'
   const defaultMode = me.data?.pageOpenMode ?? me.data?.workspace?.defaultPageOpenMode ?? 'edit'
   const editing = canEdit && (editingOverride && editingOverride.pageId === id ? editingOverride.editing : isNew || defaultMode === 'edit')
   const [labelInput, setLabelInput] = useState<string | null>(null)
@@ -87,6 +89,7 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
     staleTime: 30_000,
   })
   const titleRef = useRef<HTMLTextAreaElement>(null)
+  const whiteboardTitleRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (page.data) setTitle(page.data.title)
@@ -99,15 +102,16 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
     setEditingOverride(null)
   }, [id])
   useEffect(() => {
-    if (isNew && canEdit && titleRef.current) {
+    const field = whiteboard ? whiteboardTitleRef.current : titleRef.current
+    if (isNew && canEdit && field) {
       setEditingOverride({ pageId: page.data!.id, editing: true })
-      titleRef.current.focus()
-      titleRef.current.select()
+      field.focus()
+      field.select()
       const next = new URLSearchParams(params)
       next.delete('new')
       setParams(next, { replace: true })
     }
-  }, [isNew, canEdit, page.data, params, setParams])
+  }, [isNew, canEdit, whiteboard, page.data, params, setParams])
   useEffect(() => {
     const el = titleRef.current
     if (el) {
@@ -162,9 +166,14 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
     if (!editing) return
     const t = title.trim() || tr('Untitled')
     if (t === p.title) return
-    await api.patch(`/pages/${p.id}`, { title: t })
-    qc.invalidateQueries({ queryKey: ['page', p.id] })
-    qc.invalidateQueries({ queryKey: ['tree', p.spaceKey] })
+    try {
+      await api.patch(`/pages/${p.id}`, { title: t })
+      qc.invalidateQueries({ queryKey: ['page', p.id] })
+      qc.invalidateQueries({ queryKey: ['tree', p.spaceKey] })
+    } catch (e) {
+      setTitle(p.title)
+      toast(e instanceof Error ? e.message : tr('Could not save'))
+    }
   }
   const toggleFavorite = async () => {
     if (p.favorite) await api.del(`/pages/${p.id}/favorite`)
@@ -246,7 +255,7 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
   return (
     <div className={panel ? 'with-panel' : ''}>
       <div>
-        <div className="page-header">
+        <div className={`page-header${whiteboard ? ' whiteboard-header' : ''}`}>
           <div className="breadcrumbs">
             <Link to={`/spaces/${p.spaceKey}`}>{p.spaceName}</Link>
             {p.breadcrumbs.slice(1).map((b) => (
@@ -256,6 +265,21 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
               </span>
             ))}
           </div>
+          {whiteboard && (
+            <div className="whiteboard-title row">
+              <Presentation size={16} aria-hidden="true" />
+              <input
+                ref={whiteboardTitleRef}
+                value={title}
+                readOnly={!editing}
+                maxLength={255}
+                aria-label={tr('Whiteboard title')}
+                onChange={(e) => setTitle(e.target.value)}
+                onBlur={saveTitle}
+                onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+              />
+            </div>
+          )}
           <span className="spacer" />
           <PresenceAvatars users={presence} />
           {p.restricted && (
@@ -301,7 +325,7 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
                   <div className="menu-item" onClick={() => { setMenu(false); setRestrictions(true) }}>
                     <Lock size={15} />{' '}{tr('Restrictions')}</div>
                 )}
-                {editing && (
+                {editing && !whiteboard && (
                   <div className="menu-item" onClick={async () => { setMenu(false); await api.patch(`/pages/${p.id}`, { fullWidth: !p.fullWidth }); qc.invalidateQueries({ queryKey: ['page', p.id] }) }}>
                     <Maximize2 size={15} /> {p.fullWidth ? tr('Fixed width') : tr('Full width')}
                   </div>
@@ -355,7 +379,7 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
                   <div className="menu-item" onClick={() => { setMenu(false); setReviewOpen(true) }}>
                     <UserCheck size={15} />{' '}{tr('Request review…')}</div>
                 )}
-                {canEdit && (
+                {canEdit && !whiteboard && (
                   <div className="menu-item" onClick={saveAsTemplate}>
                     <LayoutTemplate size={15} />{' '}{tr('Save as template')}</div>
                 )}
@@ -418,13 +442,13 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
           </div>
         </div>
 
-        <div className={`page-wrap ${p.fullWidth ? 'full' : ''}`}>
+        <div className={`page-wrap ${whiteboard || p.fullWidth ? 'full' : ''}`}>
           {space.data?.archivedAt && (
             <div className="archived-banner">{tr('This space was archived on {date} and is read-only.', { date: formatDate(space.data.archivedAt) })}</div>
           )}
-          {p.draft && <DraftBanner page={p} onPublish={publish} />}
-          <PageDecor page={p} canEdit={editing} onChange={() => qc.invalidateQueries({ queryKey: ['page', p.id] })} />
-          <textarea
+          {p.draft && (!whiteboard || !editing) && <DraftBanner page={p} onPublish={publish} />}
+          {!whiteboard && <PageDecor page={p} canEdit={editing} onChange={() => qc.invalidateQueries({ queryKey: ['page', p.id] })} />}
+          {!whiteboard && <textarea
             ref={titleRef}
             className="page-title"
             rows={1}
@@ -439,7 +463,7 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
                 ;(document.querySelector('.ProseMirror') as HTMLElement | null)?.focus()
               }
             }}
-          />
+          />}
           <div className="page-meta">
             <span>{tr('Updated {date} by', { date: formatDate(p.updatedAt) })}{' '}{p.updatedBy && p.updatedByName ? <Link to={`/people/${p.updatedBy}`}>{p.updatedByName}</Link> : (p.updatedByName ?? tr('someone'))}
             </span>
@@ -467,7 +491,7 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
             )}
             <VerificationBadge pageId={p.id} onClick={canEdit ? () => setVerifyOpen(true) : undefined} />
             <PageStatus pageId={p.id} status={p.pageStatus} canEdit={editing} open={editing && statusOpen} onOpenChange={setStatusOpen} />
-            {editing && !p.draft && p.kind !== 'folder' && <MinorEditToggle pageId={p.id} />}
+            {editing && !whiteboard && !p.draft && p.kind !== 'folder' && <MinorEditToggle pageId={p.id} />}
             {!canEdit && <span className="badge">{tr('Read only')}</span>}
           </div>
           <PageProperties page={p} canEdit={editing} adding={editing && addingProp} onAddingDone={() => setAddingProp(false)} />
@@ -492,7 +516,7 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
                 {' '}{tr('({count} versions).', { count: changed.info.versions })}
               </span>
               <Link to={`/pages/${p.id}/history?since=${changed.info.version}`}>{tr('View changes')}</Link>
-              {!!changed.info.blocks?.length && p.kind !== 'folder' && (
+              {!!changed.info.blocks?.length && p.kind !== 'folder' && !whiteboard && (
                 <button className="btn btn-ghost btn-sm" aria-pressed={showChanges} onClick={() => setShowChanges(!showChanges)}>
                   {showChanges ? tr('Hide highlights') : changed.info.blocks.length === 1 ? tr('Highlight the change') : tr('Highlight changes')}
                 </button>
@@ -500,7 +524,11 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
               <button className="icon-btn" title={tr('Dismiss')} onClick={() => setChanged({ id: '', info: changed.info })}><X size={14} /></button>
             </div>
           )}
-          {p.kind === 'folder' ? (
+          {whiteboard ? (
+            <Suspense fallback={<Spinner />}>
+              <Whiteboard key={p.id} page={p} user={user} editing={editing} />
+            </Suspense>
+          ) : p.kind === 'folder' ? (
             <FolderView page={p} canEdit={canEdit} />
           ) : (
           <>

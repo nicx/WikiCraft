@@ -55,6 +55,13 @@ pub fn safe_url(url: &str) -> Option<&str> {
     None
 }
 
+/// Whiteboard previews are bounded raster PNGs, never arbitrary HTML/SVG data URLs.
+pub fn png_data_url(url: &str) -> Option<&str> {
+    let payload = url.strip_prefix("data:image/png;base64,")?;
+    (payload.starts_with("iVBORw0KGgo") && payload.len() <= 1_000_000 && payload.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=')))
+        .then_some(url)
+}
+
 /// Accepts `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()/rgba()` and plain CSS color names.
 pub fn safe_color(c: &str) -> Option<&str> {
     let c = c.trim();
@@ -313,7 +320,7 @@ impl Renderer<'_> {
                 let _ = write!(self.out, "<span class=\"math\" data-latex=\"{0}\">{0}</span>", escape(n.attr_str("latex").unwrap_or("")));
             }
             nodes::DRAWING => {
-                if let Some(src) = n.attr_str("preview").and_then(safe_url) {
+                if let Some(src) = n.attr_str("preview").and_then(|url| safe_url(url).or_else(|| png_data_url(url))) {
                     let alt = n.attr_str("title").unwrap_or("Drawing");
                     let _ = write!(self.out, "<p class=\"drawing\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\"></p>", escape(src), escape(alt));
                 }

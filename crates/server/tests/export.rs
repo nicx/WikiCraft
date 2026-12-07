@@ -48,6 +48,52 @@ fn names(z: &zip::ZipArchive<std::io::Cursor<Vec<u8>>>) -> Vec<String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn whiteboard_backup_keeps_editable_scene_and_preview() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use std::io::Cursor;
+
+    let app = common::spawn().await;
+    let owner = app.setup().await;
+    app.post(&owner, "/spaces", json!({"key": "BOARD", "name": "Boards"})).await;
+    let (_, created) = app.post(&owner, "/pages", json!({"spaceKey": "BOARD", "kind": "whiteboard", "title": "Retro"})).await;
+    let path = format!("/pages/{}", created["id"].as_str().unwrap());
+    let mut buffer = Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(8, 8).write_to(&mut buffer, image::ImageFormat::Png).unwrap();
+    let png = buffer.into_inner();
+    let filename = "whiteboard-image-example.png";
+    let upload = reqwest::multipart::Form::new().part("file", reqwest::multipart::Part::bytes(png.clone()).file_name(filename));
+    assert_eq!(owner.post(app.url(&format!("{path}/attachments"))).multipart(upload).send().await.unwrap().status(), 201);
+    let scene = json!({"type": "excalidraw", "version": 2, "elements": [{"type":"image", "id":"photo", "fileId":"file", "versionNonce":1}], "files":{"file": filename}});
+    let preview = format!("data:image/png;base64,{}", STANDARD.encode(&png));
+    let content = json!({"type": "doc", "content": [{"type": "drawing", "attrs": {"scene": scene.to_string(), "preview": preview}}]});
+    assert_eq!(app.put(&owner, &format!("{path}/content"), json!({"content": content})).await.0, 200);
+
+    let r = owner.get(app.url(&format!("{path}/export?format=docx"))).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let word = zip::ZipArchive::new(Cursor::new(r.bytes().await.unwrap())).unwrap();
+    assert!(word.file_names().any(|name| name.is_ok_and(|s| s.starts_with("word/media/") && s.ends_with(".png"))));
+
+    let raw = export_bytes(&app, &owner, "BOARD", "backup").await;
+    let form = reqwest::multipart::Form::new().text("spaceKey", "RESTORED").part("file", reqwest::multipart::Part::bytes(raw).file_name("backup.zip"));
+    let r = owner.post(app.url("/imports/backup")).multipart(form).send().await.unwrap();
+    assert_eq!(r.status(), 202);
+    let job: Value = r.json().await.unwrap();
+    wait_job(&app, &owner, job["jobId"].as_str().unwrap()).await;
+    let (_, resolved) = app.get(&owner, "/resolve?space=RESTORED&title=Retro").await;
+    let restored = format!("/pages/{}", resolved["pageId"].as_str().unwrap());
+    let (_, board) = app.get(&owner, &restored).await;
+    assert_eq!(board["kind"], "whiteboard");
+    let attrs = &board["content"]["content"][0]["attrs"];
+    assert_eq!(serde_json::from_str::<Value>(attrs["scene"].as_str().unwrap()).unwrap(), scene);
+    assert_eq!(attrs["preview"], preview);
+    let (_, attachments) = app.get(&owner, &format!("{restored}/attachments")).await;
+    let id = attachments[0]["id"].as_str().unwrap();
+    assert_eq!(attachments[0]["filename"], filename);
+    let image = owner.get(app.url(&format!("/attachments/{id}/content"))).send().await.unwrap().bytes().await.unwrap();
+    assert_eq!(image.as_ref(), png);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn export_and_restore_a_space() {
     let app = common::spawn().await;
     let owner = app.setup().await;

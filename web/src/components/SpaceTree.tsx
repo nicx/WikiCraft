@@ -4,7 +4,7 @@ import { LineIcon, parseSymbol } from '../icons'
 import { useNavigate } from 'react-router-dom'
 import { useCurrentPageId } from '../pagePath'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, ChevronDown, FileText, Folder, FolderPlus, Plus, Lock, Link2, ExternalLink } from 'lucide-react'
+import { ChevronRight, ChevronDown, FileText, Folder, FolderPlus, Plus, Lock, Link2, ExternalLink, Presentation } from 'lucide-react'
 import { api, can, type Space, type TreeNode } from '../api'
 import { useToast } from '../ui'
 
@@ -58,11 +58,15 @@ export default function SpaceTree({ space, open, setOpen }: Props) {
     return e
   }, [open, active, parentOf])
 
-  const createChild = async (parentId: string | null, kind: 'page' | 'folder' = 'page') => {
-    const r = await api.post<{ id: string }>('/pages', { spaceKey: space.key, parentId, kind, title: kind === 'folder' ? t('New folder') : t('Untitled') })
-    if (parentId) setOpen((o) => ({ ...o, [parentId]: true }))
-    await qc.invalidateQueries({ queryKey: ['tree', space.key] })
-    nav(`/pages/${r.id}?new=1`)
+  const createChild = async (parentId: string | null, kind: 'page' | 'folder' | 'whiteboard' = 'page') => {
+    try {
+      const r = await api.post<{ id: string }>('/pages', { spaceKey: space.key, parentId, kind, title: kind === 'folder' ? t('New folder') : t('Untitled') })
+      if (parentId) setOpen((o) => ({ ...o, [parentId]: true }))
+      await qc.invalidateQueries({ queryKey: ['tree', space.key] })
+      nav(`/pages/${r.id}?new=1`)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : t('Could not create page'))
+    }
   }
 
   const onDrop = async (e: DragEvent, target: TreeNode) => {
@@ -132,7 +136,7 @@ export default function SpaceTree({ space, open, setOpen }: Props) {
             >
               {kids?.length ? isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : null}
             </span>
-            {parseSymbol(n.icon) ? <LineIcon group="symbols" name={parseSymbol(n.icon)!.name} size={14} style={{ flex: 'none' }} /> : n.kind === 'folder' ? <Folder size={14} style={{ flex: 'none' }} /> : n.kind === 'link' ? <Link2 size={14} style={{ flex: 'none', opacity: 0.8 }} /> : <FileText size={14} style={{ flex: 'none', opacity: 0.7 }} />}
+            {n.kind === 'whiteboard' ? <Presentation size={14} style={{ flex: 'none' }} /> : parseSymbol(n.icon) ? <LineIcon group="symbols" name={parseSymbol(n.icon)!.name} size={14} style={{ flex: 'none' }} /> : n.kind === 'folder' ? <Folder size={14} style={{ flex: 'none' }} /> : n.kind === 'link' ? <Link2 size={14} style={{ flex: 'none', opacity: 0.8 }} /> : <FileText size={14} style={{ flex: 'none', opacity: 0.7 }} />}
             <span className={`title${n.draft ? ' tree-draft' : ''}`} style={{ marginLeft: 6 }}>
               {n.title || t('Untitled')}
             </span>
@@ -152,6 +156,18 @@ export default function SpaceTree({ space, open, setOpen }: Props) {
                 >
                   <Plus size={13} />
                 </button>
+                <button
+                  className="icon-btn"
+                  style={{ width: 22, height: 22 }}
+                  title={t('Add child whiteboard')}
+                  aria-label={t('Add child whiteboard')}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    createChild(n.id, 'whiteboard')
+                  }}
+                >
+                  <Presentation size={13} />
+                </button>
               </span>
             )}
           </div>
@@ -170,6 +186,9 @@ export default function SpaceTree({ space, open, setOpen }: Props) {
             </button>
             <button className="icon-btn" style={{ width: 24, height: 24 }} title={t('New page at top level')} aria-label={t('New page at top level')} onClick={() => createChild(null)}>
               <Plus size={14} />
+            </button>
+            <button className="icon-btn" style={{ width: 24, height: 24 }} title={t('New whiteboard at top level')} aria-label={t('New whiteboard at top level')} onClick={() => createChild(null, 'whiteboard')}>
+              <Presentation size={14} />
             </button>
           </>
         )}

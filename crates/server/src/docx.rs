@@ -6,14 +6,16 @@
 use std::collections::HashMap;
 use std::io::Cursor;
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use docx_rs::{
     AbstractNumbering, AlignmentType, BorderType, BreakType, Docx, Hyperlink, HyperlinkType, IndentLevel, Level, LevelJc, LevelOverride, LevelText,
     LineSpacing, NumberFormat, Numbering, NumberingId, PageMargin, Paragraph, ParagraphBorder, ParagraphBorderPosition, ParagraphBorders, Pic, Run, RunFonts,
     Shading, SpecialIndentType, Start, Style, StyleType, Table, TableBorder, TableBorderPosition, TableCell, TableCellBorder, TableCellBorderPosition,
     TableCellMargins, TableRow, VMergeType, VertAlignType, WidthType,
 };
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
-use wikicraft_doc_model::html::safe_url;
+use wikicraft_doc_model::html::{png_data_url, safe_url};
 use wikicraft_doc_model::{Mark, Node, icons, marks, nodes, text};
 
 use crate::app::AppState;
@@ -29,7 +31,7 @@ pub struct DocxImage {
 }
 
 /// Images referenced by the document, keyed by their `src`.
-/// Images for one export, keyed by attachment id (`?query` variants of a URL are one image).
+/// Images for one export, keyed by attachment id or a digest of an inline PNG preview.
 pub type Images = HashMap<Uuid, DocxImage>;
 
 /// What the export needs besides the document itself.
@@ -69,11 +71,20 @@ pub fn attachment_id(src: &str) -> Option<Uuid> {
     src.strip_prefix("/api/attachments/")?.split(['/', '?']).next()?.parse().ok()
 }
 
+pub fn image_id(src: &str) -> Option<Uuid> {
+    attachment_id(src).or_else(|| {
+        let png = png_data_url(src)?;
+        let digest = Sha256::digest(png.as_bytes());
+        Some(Uuid::from_bytes(digest[..16].try_into().ok()?))
+    })
+}
+
 /// Loads the attachment images of `doc` that the principal may see (an attachment of another
 /// page only when that page is visible to them). External images are never fetched; they
 /// become links in the document.
 pub async fn load_images(state: &AppState, p: &Principal, doc: &Node, out: &mut Images) {
     let mut ids: Vec<Uuid> = Vec::new();
+    let mut loaded: usize = out.values().map(|i| i.png.len()).sum();
     doc.walk(&mut |n| {
         let url = match n.kind.as_str() {
             nodes::IMAGE => n.attr_str("src"),
@@ -85,8 +96,22 @@ pub async fn load_images(state: &AppState, p: &Principal, doc: &Node, out: &mut 
         {
             ids.push(id);
         }
+        if n.kind == nodes::DRAWING
+            && out.len() < MAX_IMAGES
+            && loaded < MAX_LOADED_BYTES
+            && let Some(src) = url.and_then(png_data_url)
+            && let Some(id) = image_id(src)
+            && let std::collections::hash_map::Entry::Vacant(entry) = out.entry(id)
+            && let Some((_, encoded)) = src.split_once(',')
+            && let Ok(bytes) = STANDARD.decode(encoded)
+            && let Some(img) = prepare_image(&bytes)
+            && img.w <= 1600
+            && img.h <= 1600
+        {
+            loaded += img.png.len();
+            entry.insert(img);
+        }
     });
-    let mut loaded: usize = out.values().map(|i| i.png.len()).sum();
     let mut allowed: HashMap<Uuid, bool> = HashMap::new();
     for id in ids {
         if out.contains_key(&id) {
@@ -918,7 +943,7 @@ impl Renderer<'_> {
                     };
                     captions.push((c.to_string(), align));
                 }
-                let img = attachment_id(src).and_then(|id| self.input.images.get(&id));
+                let img = image_id(src).and_then(|id| self.input.images.get(&id));
                 // every embedding carries its own copy of the image: bounded per export
                 let img = img.filter(|i| self.embeds.0 < MAX_EMBEDS && self.embeds.1 + i.png.len() <= MAX_EMBEDDED_BYTES);
                 match img {

@@ -5,6 +5,89 @@ use serde_json::{Value, json};
 use common::spawn;
 
 #[tokio::test(flavor = "multi_thread")]
+async fn whiteboard_is_one_versioned_drawing_with_page_permissions() {
+    use common::peer::Peer;
+    use wikicraft_doc_model::ydoc;
+    use yrs::sync::{Message, SyncMessage};
+    use yrs::types::xml::{Xml, XmlFragment, XmlOut};
+    use yrs::{ReadTxn, Transact};
+
+    let app = spawn().await;
+    let owner = app.setup().await;
+    let (viewer, _) = app.user(&owner, "viewer@example.test", "member").await;
+    let (status, space) = app.post(&owner, "/spaces", json!({"key": "BOARD", "name": "Boards", "defaultRole": "viewer"})).await;
+    assert_eq!(status, 201, "{space}");
+    let parent = &space["homePageId"];
+    let new = json!({"spaceKey": "BOARD", "parentId": parent, "title": "Retro", "kind": "whiteboard"});
+    assert_eq!(app.post(&viewer, "/pages", new.clone()).await.0, 403);
+    assert_eq!(app.post(&owner, "/pages", json!({"spaceKey": "BOARD", "kind": "whiteboard", "markdown": "not a board"})).await.0, 400);
+    let (status, board) = app.post(&owner, "/pages", new).await;
+    assert_eq!(status, 201, "{board}");
+    let url = format!("/pages/{}", board["id"].as_str().unwrap());
+    let (_, tree) = app.get(&viewer, "/spaces/BOARD/tree").await;
+    assert!(tree["nodes"].as_array().unwrap().iter().any(|n| n["id"] == board["id"] && n["kind"] == "whiteboard" && n["parentId"] == *parent));
+    let (status, page) = app.get(&viewer, &url).await;
+    assert_eq!(status, 200);
+    assert_eq!(page["kind"], "whiteboard");
+    assert_eq!(page["content"]["content"][0]["type"], "drawing");
+
+    let content_url = format!("{url}/content");
+    let invalid = json!({"content": {"type": "doc", "content": [{"type": "drawing"}, {"type": "drawing"}]}});
+    assert_eq!(app.put(&owner, &content_url, invalid).await.0, 400);
+    let (status, error) = app.put(&owner, &content_url, json!({"markdown": "# Not a drawing"})).await;
+    assert_eq!(status, 400);
+    assert_eq!(error["message"], "whiteboard content must be a drawing, not Markdown");
+    assert_eq!(app.put(&viewer, &content_url, json!({"content": page["content"]})).await.0, 403);
+
+    let page_id = board["id"].as_str().unwrap();
+    let (_, t) = app.post(&owner, "/me/tokens", json!({"name": "whiteboard editor"})).await;
+    let (_, vt) = app.post(&viewer, "/me/tokens", json!({"name": "whiteboard viewer"})).await;
+    let token = t["token"].as_str().unwrap();
+    let mut a = Peer::connect(&app.base, page_id, token).await;
+    let mut b = Peer::connect(&app.base, page_id, token).await;
+    let mut v = Peer::connect(&app.base, page_id, vt["token"].as_str().unwrap()).await;
+    let edit = |peer: &Peer, id: &str, kind: &str| {
+        let frag = peer.doc.get_or_insert_xml_fragment(ydoc::FIELD);
+        let mut txn = peer.doc.transact_mut();
+        let before = txn.state_vector();
+        let Some(XmlOut::Element(board)) = frag.get(&txn, 0) else { panic!("missing board") };
+        board.insert_attribute(&mut txn, format!("element:{id}"), json!({"id": id, "type": kind, "versionNonce": 1}).to_string());
+        Message::Sync(SyncMessage::Update(txn.encode_state_as_update_v1(&before)))
+    };
+    let viewer_update = edit(&v, "forbidden", "text");
+    v.send(viewer_update).await;
+    v.send(Message::Sync(SyncMessage::SyncStep1(Default::default()))).await;
+    v.pump_until(|m| matches!(m, Message::Sync(SyncMessage::SyncStep2(_)))).await;
+    let first = edit(&a, "one", "rectangle");
+    let second = edit(&b, "two", "ellipse");
+    tokio::join!(a.send(first), b.send(second));
+    let scene = app
+        .eventually(|| async {
+            let (_, page) = app.get(&viewer, &url).await;
+            let scene: Value = serde_json::from_str(page["content"]["content"][0]["attrs"]["scene"].as_str()?).unwrap();
+            (scene["elements"].as_array()?.len() >= 2).then_some(scene)
+        })
+        .await;
+    assert_eq!(scene["elements"].as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap()).collect::<Vec<_>>(), ["one", "two"]);
+
+    let (status, copy) = app.post(&owner, "/spaces/BOARD/copy", json!({"key": "BOARDCOPY", "name": "Board copy"})).await;
+    assert_eq!(status, 201, "{copy}");
+    let (_, copied) = app.get(&owner, "/resolve?space=BOARDCOPY&title=Retro").await;
+    let (_, copied) = app.get(&owner, &format!("/pages/{}", copied["pageId"].as_str().unwrap())).await;
+    assert_eq!(copied["kind"], "whiteboard");
+    assert_eq!(serde_json::from_str::<Value>(copied["content"]["content"][0]["attrs"]["scene"].as_str().unwrap()).unwrap(), scene);
+
+    let (status, restored) = app.post(&owner, &format!("{url}/versions/1/restore"), json!({})).await;
+    assert_eq!(status, 200, "{restored}");
+    let (_, page) = app.get(&viewer, &url).await;
+    assert!(page["content"]["content"][0]["attrs"]["scene"].is_null());
+    let (_, me) = app.get(&owner, "/me").await;
+    let restrict = json!({"restrictions": [{"kind": "view", "subjectType": "user", "subjectId": me["user"]["id"]}]});
+    assert_eq!(app.put(&owner, &format!("{url}/restrictions"), restrict).await.0, 204);
+    assert_eq!(app.get(&viewer, &url).await.0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn templates_create_pages() {
     let app = spawn().await;
     let c = app.setup().await;

@@ -14,9 +14,6 @@ import { useFeatures } from '../ui'
 import { Lightbox } from './ImageView'
 import { useEditable } from './useEditable'
 
-// Excalidraw reads where its fonts live when its module loads: set it before the lazy import
-// (they're self-hosted, see scripts/copy-excalidraw-assets.mjs; a CDN would be blocked anyway)
-;(window as unknown as { EXCALIDRAW_ASSET_PATH: string }).EXCALIDRAW_ASSET_PATH = '/excalidraw-assets/'
 const DrawingEditor = lazy(() => import('./DrawingEditor'))
 const DrawioEditor = lazy(() => import('./DrawioEditor'))
 

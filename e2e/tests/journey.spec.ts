@@ -8,6 +8,7 @@ import { expect, firefox, test, type Browser, type BrowserContext, type Page } f
 
 const OWNER = { name: 'Olivia Owner', email: 'olivia@e2e.test', password: 'correct horse battery' }
 const MEMBER = { name: 'Max Member', email: 'max@e2e.test', password: 'password-123' }
+const FIONA = { name: 'Fiona Firefox', email: 'fiona@e2e.test', password: 'firefox-pass-1' }
 
 test.describe.configure({ mode: 'serial' })
 
@@ -45,6 +46,16 @@ function totp(secretB32: string, offset = 0) {
   const h = createHmac('sha1', Buffer.from(bytes)).update(counter).digest()
   const o = h[h.length - 1] & 15
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, '0')
+}
+
+async function drawBoardShape(page: Page, tool: string, x: number, y: number) {
+  await page.getByTestId(`toolbar-${tool}`).locator('..').click()
+  const canvas = page.getByRole('region', { name: 'Whiteboard' }).locator('canvas.interactive')
+  const bounds = (await canvas.boundingBox())!
+  await page.mouse.move(bounds.x + x, bounds.y + y)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + x + 75, bounds.y + y + 60, { steps: 4 })
+  await page.mouse.up()
 }
 
 test('first-run setup creates the workspace and its owner', async ({ page }) => {
@@ -106,7 +117,130 @@ test('owner creates a space and a page with rich content', async ({ browser }) =
   await ctx.close()
 })
 
-test('page mode inherits the workspace setting and can be overridden in the profile', async ({ browser }) => {
+test('whiteboards open directly from Create and the page tree', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState })
+  const page = await ctx.newPage()
+  await page.goto(pageUrl)
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Start as a private draft: only you see it until you publish it' }).uncheck()
+  await page.getByRole('button', { name: 'Whiteboard A page that opens directly on its canvas' }).click()
+  const title = page.getByRole('textbox', { name: 'Whiteboard title' })
+  await title.fill('Workshop board')
+  await title.press('Enter')
+  await expect(page).toHaveURL(/\/wiki\/PRODUCT\/workshop-board$/)
+  const canvas = page.getByRole('region', { name: 'Whiteboard' })
+  await drawBoardShape(page, 'rectangle', 260, 180)
+  const stored = await page.request.get(`/api/resolve?space=PRODUCT&title=${encodeURIComponent('Workshop board')}`)
+  const boardId = (await stored.json()).pageId
+  const drawing = async () => {
+    const board = await (await page.request.get(`/api/pages/${boardId}`)).json()
+    return board.content.content[0].attrs
+  }
+  const previewedShape = async () => {
+    const attrs = await drawing()
+    return attrs.preview ? JSON.parse(attrs.scene).elements[0].type : null
+  }
+  await expect.poll(previewedShape).toBe('rectangle')
+  await canvas.locator('canvas.interactive').click({ position: { x: 261, y: 208 } })
+  await page.keyboard.press('Delete')
+  await expect.poll(async () => (await drawing()).scene ?? null).toBeNull()
+  await page.keyboard.press('Control+z')
+  await expect.poll(previewedShape).toBe('rectangle')
+  const html = await page.request.get(`/api/pages/${boardId}/export?format=html`)
+  expect(await html.text()).toContain('<img src="data:image/png;base64,')
+  await canvas.locator('canvas.interactive').evaluate(async (target) => {
+    const source = document.createElement('canvas')
+    source.width = source.height = 16
+    const ctx = source.getContext('2d')!
+    ctx.fillStyle = 'red'
+    ctx.fillRect(0, 0, 16, 16)
+    const image = await new Promise<Blob>((resolve) => source.toBlob((blob) => resolve(blob!), 'image/png'))
+    const clipboardData = new DataTransfer()
+    clipboardData.items.add(new File([image], 'note.png', { type: 'image/png' }))
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  })
+  let filename = ''
+  await expect.poll(async () => {
+    const board = await (await page.request.get(`/api/pages/${boardId}`)).json()
+    filename = Object.values<string>(JSON.parse(board.content.content[0].attrs.scene).files)[0] ?? ''
+    return filename
+  }).toMatch(/^whiteboard-image-.*\.png$/)
+  const attachments = await (await page.request.get(`/api/pages/${boardId}/attachments`)).json() as { filename: string; id: string }[]
+  const image = attachments.find((a) => a.filename === filename)!
+  await page.getByRole('button', { name: 'Done editing', exact: true }).click()
+
+  const row = page.locator('.tree-row').filter({ hasText: 'Workshop board' })
+  await expect(row.locator(':scope > .lucide-presentation')).toBeVisible()
+  await row.hover()
+  await row.getByRole('button', { name: 'Add child whiteboard' }).click()
+  await expect(title).toHaveValue('Untitled')
+  await expect(canvas.locator('canvas').first()).toBeVisible()
+  const loaded = page.waitForResponse((r) => r.url().endsWith(`/attachments/${image.id}/content`))
+  await row.click()
+  expect((await loaded).ok()).toBeTruthy()
+  await expect(title).toHaveValue('Workshop board')
+  await expect(canvas.locator('canvas').first()).toBeVisible()
+  await expect(page.getByTestId('toolbar-rectangle')).toBeAttached()
+  await expect(page.locator('.ProseMirror')).toHaveCount(0)
+  await ctx.close()
+})
+
+test('three whiteboard editors merge changes after a connection drops', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState })
+  const owner = await ctx.newPage()
+  await owner.addInitScript(() => {
+    const fillText = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (this.canvas.classList.contains('interactive')) this.canvas.dataset.lastLabel = text
+      return fillText.call(this, text, ...args)
+    }
+  })
+  const colleagues = ['Ana', 'Ben'].map((name) => ({ name, email: `${name.toLowerCase()}-board@e2e.test`, password: 'whiteboard-pass-123' }))
+  for (const who of colleagues) {
+    const user = await owner.request.post('/api/users', { headers: { 'x-wikicraft': '1' }, data: { ...who, role: 'member' } })
+    expect(user.status()).toBe(201)
+  }
+  const created = await owner.request.post('/api/pages', { headers: { 'x-wikicraft': '1' }, data: { spaceKey: 'PRODUCT', title: 'Live board', kind: 'whiteboard' } })
+  expect(created.status()).toBe(201)
+  const { id } = await created.json()
+  const [ana, ben] = await Promise.all(colleagues.map((who) => login(browser, who)))
+  let offline = false
+  const sockets: { close: () => Promise<void> }[] = []
+  await ben.routeWebSocket(/\/collab$/, (ws) => {
+    if (offline) return void ws.close()
+    ws.connectToServer()
+    sockets.push(ws)
+  })
+  for (const editor of [owner, ana, ben]) {
+    await editor.goto(`/pages/${id}`)
+    await expect(editor.getByTestId('toolbar-rectangle')).toBeAttached()
+  }
+  const anaCanvas = (await ana.locator('canvas.interactive').boundingBox())!
+  await ana.mouse.move(anaCanvas.x + 350, anaCanvas.y + 170, { steps: 5 })
+  await expect(owner.locator('canvas.interactive')).toHaveAttribute('data-last-label', 'Ana')
+  offline = true
+  await Promise.all(sockets.splice(0).map((socket) => socket.close()))
+  await expect(ben.getByText('Reconnecting…', { exact: true })).toBeVisible()
+  await Promise.all([
+    drawBoardShape(owner, 'rectangle', 220, 180),
+    drawBoardShape(ana, 'ellipse', 370, 180),
+    drawBoardShape(ben, 'diamond', 520, 180),
+  ])
+  const shapes = async () => {
+    const board = await (await owner.request.get(`/api/pages/${id}`)).json()
+    const scene = board.content.content[0].attrs.scene
+    return scene ? JSON.parse(scene).elements.map((e: { type: string }) => e.type).sort() : []
+  }
+  await expect.poll(shapes).toEqual(['ellipse', 'rectangle'])
+  offline = false
+  await expect.poll(shapes, { timeout: 20_000 }).toEqual(['diamond', 'ellipse', 'rectangle'])
+  await expect(ben.getByText('Reconnecting…', { exact: true })).toHaveCount(0)
+  await ana.context().close()
+  await ben.context().close()
+  await ctx.close()
+})
+
+test('pages and whiteboards follow the workspace opening mode and profile override', async ({ browser }) => {
   const ctx = await browser.newContext({ storageState: ownerState })
   const page = await ctx.newPage()
   await page.goto('/admin')
@@ -120,11 +254,39 @@ test('page mode inherits the workspace setting and can be overridden in the prof
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'true')
 
+  const board = await page.request.post('/api/pages', { headers: { 'x-wikicraft': '1' }, data: { spaceKey: 'PRODUCT', title: 'Board opening mode', kind: 'whiteboard' } })
+  expect(board.status()).toBe(201)
+  const boardUrl = `/pages/${(await board.json()).id}`
+  await page.goto(boardUrl)
+  const editBoard = page.getByRole('button', { name: 'Edit', exact: true })
+  await expect(editBoard).toBeVisible()
+  await expect(page.locator('.whiteboard-canvas canvas').first()).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Whiteboard title' })).not.toBeEditable()
+  await editBoard.click()
+  await expect(page.getByTestId('toolbar-rectangle')).toBeAttached()
+  await drawBoardShape(page, 'rectangle', 260, 180)
+  await page.getByRole('button', { name: 'Done editing', exact: true }).click()
+  await expect(editBoard).toBeVisible()
+  const boardCanvas = page.locator('.whiteboard-canvas canvas.static')
+  const rendered = () => boardCanvas.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const bounds = (await boardCanvas.boundingBox())!
+  await page.mouse.move(bounds.x + 290, bounds.y + 210)
+  const beforePan = await rendered()
+  await page.mouse.wheel(0, 60)
+  await expect.poll(async () => (await rendered()) !== beforePan).toBe(true)
+  const beforeZoom = await rendered()
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -50)
+  await page.keyboard.up('Control')
+  await expect.poll(async () => (await rendered()) !== beforeZoom).toBe(true)
+
   await page.goto('/settings')
   const profileMode = page.getByLabel('Open pages in')
   await expect(profileMode).toHaveValue('')
   await profileMode.selectOption('edit')
   await expect(profileMode).toHaveValue('edit')
+  await page.goto(boardUrl)
+  await expect(page.getByTestId('toolbar-rectangle')).toBeAttached()
   await page.goto(pageUrl)
   await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'true')
 
@@ -203,15 +365,14 @@ test('Chromium and Firefox edit one paragraph at once, and offline edits merge',
   const ownerCtx = await browser.newContext({ storageState: ownerState })
   const owner = await ownerCtx.newPage()
   await owner.goto('/')
-  const colleague = { email: 'fiona@e2e.test', password: 'firefox-pass-1' }
   const id = await owner.evaluate(async (who) => {
     const json = { 'content-type': 'application/json', 'x-wikicraft': '1' }
-    await fetch('/api/users', { method: 'POST', headers: json, body: JSON.stringify({ ...who, name: 'Fiona Firefox', role: 'member' }) })
+    await fetch('/api/users', { method: 'POST', headers: json, body: JSON.stringify({ ...who, role: 'member' }) })
     const r = await fetch('/api/pages', { method: 'POST', headers: json, body: JSON.stringify({ spaceKey: 'PRODUCT', title: 'Standup', markdown: 'Agenda:\n\nNotes:' }) })
     return (await r.json()).id as string
-  }, colleague)
+  }, FIONA)
   const ff = await firefox.launch()
-  const fiona = await login(ff, colleague)
+  const fiona = await login(ff, FIONA)
   // Fiona's connection for live editing goes through the test, which can cut it
   let offline = false
   const sockets: { close: () => Promise<void> }[] = []
@@ -999,11 +1160,15 @@ test('the high-contrast theme meets WCAG AAA contrast (7:1) on the main screens'
   const ctx = await browser.newContext({ storageState: ownerState })
   await ctx.addInitScript(() => localStorage.setItem('wc-theme', 'contrast'))
   const page = await ctx.newPage()
+  const colleague = await login(browser, FIONA)
   const problems: string[] = []
   for (const url of ['/', pageUrl, '/spaces', '/people', '/settings']) {
     await page.goto(url)
-    if (url === pageUrl) await expect(page.locator('.ProseMirror')).toContainText('iOS app', { timeout: 20_000 })
-    else await expect(page.locator('.sidebar')).toBeVisible()
+    if (url === pageUrl) {
+      await expect(page.locator('.ProseMirror')).toContainText('iOS app', { timeout: 20_000 })
+      await colleague.goto(pageUrl)
+      await expect(page.locator('.presence-avatar').getByText('FF', { exact: true })).toBeVisible()
+    } else await expect(page.locator('.sidebar')).toBeVisible()
     await page.waitForLoadState('networkidle').catch(() => {})
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('contrast')
     const { violations } = await new AxeBuilder({ page }).withRules(['color-contrast-enhanced']).analyze()
@@ -1011,6 +1176,7 @@ test('the high-contrast theme meets WCAG AAA contrast (7:1) on the main screens'
       problems.push(`${url}: ${v.nodes.length} × ${v.id}\n${v.nodes.slice(0, 6).map((n) => `    ${n.target.join(' ')}: ${(n.failureSummary ?? '').split('\n').slice(1, 2).join(' ')}`).join('\n')}`)
     }
   }
+  await colleague.context().close()
   await ctx.close()
   expect(problems.length, `contrast below 7:1:\n\n${problems.join('\n\n')}\n`).toBe(0)
 })

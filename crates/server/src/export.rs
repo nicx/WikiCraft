@@ -911,7 +911,7 @@ pub async fn run_restore(state: &AppState, job_id: Uuid, actor: Uuid, archive: &
     let mut order: Vec<&BackupPage> = m.pages.iter().collect();
     order.sort_by_key(|pg| depth(pg.id));
     for (i, pg) in order.iter().enumerate() {
-        let kind = if matches!(pg.kind.as_str(), "page" | "blog" | "folder") { pg.kind.clone() } else { "page".into() };
+        let kind = if matches!(pg.kind.as_str(), "page" | "blog" | "folder" | "whiteboard") { pg.kind.clone() } else { "page".into() };
         insert_page(
             &state.db,
             NewPage {
