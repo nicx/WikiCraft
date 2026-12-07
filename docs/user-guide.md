@@ -80,8 +80,10 @@ jump to where they are.
 flowcharts, architecture and network diagrams. Readers see a picture of it; editors click it to
 change it. Diagrams imported from Confluence's draw.io app stay editable.
 
-**Whiteboard pages:** Choose **Whiteboard** in **Create**, or use the whiteboard button next to
-**+** in the page tree. The new item has its own title and opens straight onto its Excalidraw canvas. If you can
+**Whiteboard pages:** Choose **Whiteboard** in **Create**, then **Blank whiteboard** or
+**Retrospective**. The retrospective gives each board its own three color-coded areas with
+English headings for what went well, what didn’t, and what to do next. For a blank board in one click, use the whiteboard button next
+to **+** in the page tree. The board opens straight onto its Excalidraw canvas. If you can
 edit the page, it opens ready for drawing unless the workspace or your profile selects reading
 mode. You can pan and zoom in reading mode and click **Edit** to start drawing. In editing mode,
 click the title in the header to rename the board. While drawing together, you can see other

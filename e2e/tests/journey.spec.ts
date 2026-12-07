@@ -124,6 +124,7 @@ test('whiteboards open directly from Create and the page tree', async ({ browser
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await page.getByRole('checkbox', { name: 'Start as a private draft: only you see it until you publish it' }).uncheck()
   await page.getByRole('button', { name: 'Whiteboard A page that opens directly on its canvas' }).click()
+  await page.getByRole('button', { name: 'Blank whiteboard Start from scratch' }).click()
   const title = page.getByRole('textbox', { name: 'Whiteboard title' })
   await title.fill('Workshop board')
   await title.press('Enter')
@@ -148,7 +149,10 @@ test('whiteboards open directly from Create and the page tree', async ({ browser
   await expect.poll(previewedShape).toBe('rectangle')
   const html = await page.request.get(`/api/pages/${boardId}/export?format=html`)
   expect(await html.text()).toContain('<img src="data:image/png;base64,')
-  await canvas.locator('canvas.interactive').evaluate(async (target) => {
+  const interactiveCanvas = canvas.locator('canvas.interactive')
+  // Excalidraw accepts a paste only while the board has focus and the pointer is over a canvas.
+  await interactiveCanvas.click({ position: { x: 380, y: 250 } })
+  await interactiveCanvas.evaluate(async (target) => {
     const source = document.createElement('canvas')
     source.width = source.height = 16
     const ctx = source.getContext('2d')!
@@ -182,6 +186,42 @@ test('whiteboards open directly from Create and the page tree', async ({ browser
   await expect(canvas.locator('canvas').first()).toBeVisible()
   await expect(page.getByTestId('toolbar-rectangle')).toBeAttached()
   await expect(page.locator('.ProseMirror')).toHaveCount(0)
+  await ctx.close()
+})
+
+test('a retrospective starts with its own editable whiteboard scene', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState })
+  const page = await ctx.newPage()
+  const createRetro = async (name: string) => {
+    await page.goto(pageUrl)
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await page.getByRole('checkbox', { name: 'Start as a private draft: only you see it until you publish it' }).uncheck()
+    await page.getByRole('button', { name: 'Whiteboard A page that opens directly on its canvas' }).click()
+    await page.getByRole('button', { name: /^Retrospective / }).click()
+    const title = page.getByRole('textbox', { name: 'Whiteboard title' })
+    await title.fill(name)
+    await title.press('Enter')
+    await expect(page).toHaveURL(new RegExp(`/wiki/PRODUCT/${name.toLowerCase().replaceAll(' ', '-')}$`))
+    const resolved = await page.request.get(`/api/resolve?space=PRODUCT&title=${encodeURIComponent(name)}`)
+    expect(resolved.ok()).toBe(true)
+    return (await resolved.json()).pageId as string
+  }
+  const elements = async (id: string) => {
+    const board = await (await page.request.get(`/api/pages/${id}`)).json()
+    return (JSON.parse(board.content.content[0].attrs.scene).elements as { id: string; type: string; text?: string }[])
+  }
+  const first = await createRetro('Workshop retro one')
+  const original = await elements(first)
+  expect(original.filter((e) => e.type === 'rectangle')).toHaveLength(3)
+  expect(original.filter((e) => e.type === 'text').map((e) => e.text)).toEqual(['Retrospective', 'What went well?', 'What didn’t go well?', 'What will we do next?'])
+  await page.reload()
+  await drawBoardShape(page, 'ellipse', 210, 290)
+  await expect.poll(async () => (await elements(first)).filter((e) => e.type === 'ellipse')).toHaveLength(1)
+
+  const second = await createRetro('Workshop retro two')
+  const fresh = await elements(second)
+  expect(fresh.map(({ type, text }) => ({ type, text }))).toEqual(original.map(({ type, text }) => ({ type, text })))
+  expect(fresh.map((e) => e.id)).not.toEqual(original.map((e) => e.id))
   await ctx.close()
 })
 

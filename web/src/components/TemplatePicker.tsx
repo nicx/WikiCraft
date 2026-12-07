@@ -26,6 +26,7 @@ export default function TemplatePicker({ spaceKey, parentId, onClose }: { spaceK
   const qc = useQueryClient()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
+  const [choosingWhiteboard, setChoosingWhiteboard] = useState(false)
   // new pages start as private drafts unless the person said otherwise last time
   const [draft, setDraft] = useState(() => {
     try {
@@ -65,10 +66,14 @@ export default function TemplatePicker({ spaceKey, parentId, onClose }: { spaceK
       void create(t.id)
     }
   }
-  const create = async (templateId?: string, variables?: Record<string, string>, kind: 'page' | 'whiteboard' = 'page') => {
+  const create = async (templateId?: string, variables?: Record<string, string>, whiteboard?: 'blank' | 'retro') => {
     setBusy(true)
     try {
-      const r = await api.post<{ id: string }>('/pages', { spaceKey, parentId: parentId ?? undefined, kind, templateId, title: templateId ? undefined : tr('Untitled'), blank: !templateId, draft, variables })
+      const content = whiteboard === 'retro' ? (await import('./whiteboardRetro')).retroContent() : undefined
+      const r = await api.post<{ id: string }>('/pages', {
+        spaceKey, parentId: parentId ?? undefined, kind: whiteboard ? 'whiteboard' : 'page',
+        templateId, title: templateId ? undefined : tr('Untitled'), blank: !templateId, draft, variables, content,
+      })
       qc.invalidateQueries({ queryKey: ['tree', spaceKey] })
       onClose()
       nav(`/pages/${r.id}?new=1`)
@@ -118,6 +123,18 @@ export default function TemplatePicker({ spaceKey, parentId, onClose }: { spaceK
       )}
     </div>
   )
+  if (choosingWhiteboard) {
+    return (
+      <Modal title={tr('Create a whiteboard')} onClose={onClose} width={760} footer={
+        <button type="button" className="btn" disabled={busy} onClick={() => setChoosingWhiteboard(false)}><ArrowLeft size={14} />{' '}{tr('All templates')}</button>
+      }>
+        <div className="grid-cards">
+          {card('blank-whiteboard', <Presentation size={22} />, tr('Blank whiteboard'), tr('Start from scratch'), () => create(undefined, undefined, 'blank'))}
+          {card('retro', <Presentation size={22} />, tr('Retrospective'), tr('Reflect on what worked, what didn’t, and what to do next.'), () => create(undefined, undefined, 'retro'))}
+        </div>
+      </Modal>
+    )
+  }
   if (filling) {
     const submit = (e: React.FormEvent) => {
       e.preventDefault()
@@ -181,7 +198,7 @@ export default function TemplatePicker({ spaceKey, parentId, onClose }: { spaceK
         <input type="checkbox" checked={draft} onChange={(e) => rememberDraft(e.target.checked)} />{tr('Start as a private draft: only you see it until you publish it')}</label>
       <div className="grid-cards">
         {card('blank', <FilePlus2 size={22} />, tr('Blank page'), tr('Start from scratch'), () => create())}
-        {card('whiteboard', <Presentation size={22} />, tr('Whiteboard'), tr('A page that opens directly on its canvas'), () => create(undefined, undefined, 'whiteboard'))}
+        {card('whiteboard', <Presentation size={22} />, tr('Whiteboard'), tr('A page that opens directly on its canvas'), () => setChoosingWhiteboard(true))}
         {card('link', <Link2 size={22} />, tr('Link to a website'), tr('A page-tree item that opens an external page'), () => void createLink())}
         {ordered.map((t) => card(t.id, <SymbolTile value={parseSymbol(t.icon) ? t.icon : 'document:slate'} size={30} />, t.name, !parentId && t.filedUnder ? tr('{value} · goes under “{filedUnder}”', { value: t.description ?? '', filedUnder: t.filedUnder }) : t.description, () => choose(t), t.id === def ? defLabel : t.builtin ? undefined : t.spaceKey ? 'space' : 'workspace', () => setPreview(t)))}
       </div>
