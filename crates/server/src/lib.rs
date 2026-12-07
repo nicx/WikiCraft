@@ -40,3 +40,4 @@ pub mod sso;
 pub mod web_assets;
 pub mod webauthn;
 pub mod webhooks;
+mod whiteboard;

@@ -60,6 +60,7 @@
   --c-success: #0a5a1c; --c-success-bg: #e6f6ea; --c-warning: #6e3c00; --c-warning-bg: #fff3dc;
   --c-error: #9b000a; --c-error-bg: #fde8e8;
   --shadow: 0 0 0 1px #3a3a3a;
+  --presence-colour-weight: 30%;
   color-scheme: light;
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: light) {
@@ -72,6 +73,7 @@
     --c-success: #0a5a1c; --c-success-bg: #e6f6ea; --c-warning: #6e3c00; --c-warning-bg: #fff3dc;
     --c-error: #9b000a; --c-error-bg: #fde8e8;
     --shadow: 0 0 0 1px #3a3a3a;
+    --presence-colour-weight: 30%;
     color-scheme: light;
   }
 }
@@ -800,6 +802,13 @@ a.menu-item { color: inherit; text-decoration: none; }
 .drawio-loading { position: absolute; inset: 0; display: flex; gap: 10px; align-items: center; justify-content: center; color: var(--text-soft); pointer-events: none; }
 .drawing-bar { display: flex; align-items: center; gap: 8px; padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--border); }
 .drawing-canvas { flex: 1; min-height: 0; }
+.whiteboard-header { flex-wrap: wrap; }
+.whiteboard-title { min-width: 0; flex: 1 1 160px; gap: 6px; }
+.whiteboard-title svg { flex: none; }
+.whiteboard-title input { font: inherit; font-weight: 650; min-width: 0; width: 100%; color: inherit; border: 0; background: transparent; padding: 4px; text-overflow: ellipsis; }
+.whiteboard-actions { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.whiteboard-canvas { position: relative; height: max(360px, 68dvh); min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; }
+.whiteboard-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--bg); pointer-events: none; }
 /* link preview cards */
 .link-card { display: flex; flex-direction: column; gap: 3px; padding: 4px 2px; color: var(--text); text-decoration: none; min-width: 0; }
 .link-card-site { display: inline-flex; align-items: center; gap: 5px; text-transform: none; }

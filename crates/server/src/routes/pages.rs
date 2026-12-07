@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgExecutor;
 use uuid::Uuid;
-use wikicraft_doc_model::{Node, html, markdown, text};
+use wikicraft_doc_model::{Node, html, markdown, node::nodes, text};
 
 use crate::app::{AppState, new_id};
 use crate::audit;
@@ -216,11 +216,14 @@ pub async fn create(State(state): State<AppState>, CurrentUser(user): CurrentUse
         }
     }
     let kind = req.kind.clone().unwrap_or_else(|| "page".into());
-    if !matches!(kind.as_str(), "page" | "folder" | "blog" | "link") {
-        return Err(ApiError::bad("kind must be page, folder, blog or link"));
+    if !matches!(kind.as_str(), "page" | "folder" | "blog" | "link" | "whiteboard") {
+        return Err(ApiError::bad("kind must be page, folder, blog, link or whiteboard"));
     }
     if !sa.perms.has(if kind == "blog" { Perm::AddBlog } else { Perm::AddPages }) {
         return Err(ApiError::Forbidden);
+    }
+    if kind == "whiteboard" && (req.markdown.is_some() || req.template_id.is_some()) {
+        return Err(ApiError::bad("a whiteboard cannot use Markdown or a page template"));
     }
     // a link in the page tree: its content is a single link preview of the URL
     let mut link_title = None;
@@ -252,7 +255,7 @@ pub async fn create(State(state): State<AppState>, CurrentUser(user): CurrentUse
         (None, true) => None,
         (None, false) => default_template(&state, &space, parent_id).await?.map(|(t, _)| t),
     };
-    let content = match (req.content, req.markdown, &template) {
+    let mut content = match (req.content, req.markdown, &template) {
         (Some(c), _, _) => {
             let mut n = Node::from_json(&c)?;
             wikicraft_doc_model::node::sanitize_tree(&mut n);
@@ -265,8 +268,12 @@ pub async fn create(State(state): State<AppState>, CurrentUser(user): CurrentUse
             template_title = title.map(|t| wikicraft_doc_model::template::fill_title(&t, &req.variables));
             doc
         }
+        _ if kind == "whiteboard" => Node::doc(vec![Node::new(nodes::DRAWING)]),
         _ => Node::empty_doc(),
     };
+    if kind == "whiteboard" {
+        validate_whiteboard(&mut content)?;
+    }
     let title = req
         .title
         .map(|t| t.trim().to_string())
@@ -276,7 +283,7 @@ pub async fn create(State(state): State<AppState>, CurrentUser(user): CurrentUse
         .unwrap_or_else(|| "Untitled".into());
     let position = next_position(&state, space.id, parent_id).await?;
     let doc = content.clone();
-    let draft = req.draft && matches!(kind.as_str(), "page" | "blog");
+    let draft = req.draft && matches!(kind.as_str(), "page" | "blog" | "whiteboard");
     let id = insert_page(
         &state.db,
         NewPage {
@@ -795,7 +802,8 @@ pub async fn put_content(
 ) -> ApiResult<Json<Value>> {
     let p = Principal::load(&state, Some(user.clone())).await?;
     require_page(&state, &p, id, Need::Edit).await?;
-    let doc = match (req.content, req.markdown) {
+    let kind: String = sqlx::query_scalar("SELECT kind FROM pages WHERE id = $1").bind(id).fetch_one(&state.db).await?;
+    let mut doc = match (req.content, req.markdown) {
         (Some(c), _) => {
             let mut n = Node::from_json(&c)?;
             if n.kind != "doc" {
@@ -804,9 +812,13 @@ pub async fn put_content(
             wikicraft_doc_model::node::sanitize_tree(&mut n);
             n
         }
+        (None, Some(_)) if kind == "whiteboard" => return Err(ApiError::bad("whiteboard content must be a drawing, not Markdown")),
         (None, Some(md)) => markdown::markdown_to_pm(&md).doc,
         _ => return Err(ApiError::bad("content or markdown required")),
     };
+    if kind == "whiteboard" {
+        validate_whiteboard(&mut doc)?;
+    }
     let room = state.rooms.get_or_load(&state, id).await?;
     room.replace_content(&doc, Some(user.id));
     crate::collab::persist_with(&state, &room, false).await?;
@@ -814,6 +826,35 @@ pub async fn put_content(
     let minor = room.take_minor() || req.minor;
     let v = create_version_with(&state, id, Some(user.id), req.message, minor).await?;
     Ok(Json(json!({ "version": v })))
+}
+
+/// Whiteboards use the existing drawing node for storage, with exactly one scene per page.
+fn validate_whiteboard(doc: &mut Node) -> ApiResult<()> {
+    let [drawing] = doc.content.as_mut_slice() else { return Err(ApiError::bad("a whiteboard must contain exactly one drawing")) };
+    if doc.kind != nodes::DOC || drawing.kind != nodes::DRAWING || !drawing.content.is_empty() || drawing.attr_str("kind").is_some() {
+        return Err(ApiError::bad("a whiteboard must contain exactly one drawing"));
+    }
+    let scene = drawing.attr_str("scene");
+    if let Some(scene) = scene {
+        if scene.len() > 3_000_000 {
+            return Err(ApiError::TooLarge);
+        }
+        let value: Value = serde_json::from_str(scene)?;
+        if value["type"] != "excalidraw" || !value["elements"].is_array() || !value["files"].is_object() {
+            return Err(ApiError::bad("invalid Excalidraw scene"));
+        }
+    } else if drawing.attrs.get("scene").is_some_and(|v| !v.is_null()) {
+        return Err(ApiError::bad("scene must be serialized JSON"));
+    }
+    let attrs = ["scene", "preview", wikicraft_doc_model::blocks::ATTR];
+    drawing.attrs.retain(|key, _| attrs.contains(&key.as_str()));
+    drawing.text = None;
+    drawing.marks.clear();
+    doc.attrs.clear();
+    doc.text = None;
+    doc.marks.clear();
+    wikicraft_doc_model::blocks::ensure_ids(doc);
+    Ok(())
 }
 
 #[derive(Deserialize)]

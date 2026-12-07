@@ -80,6 +80,16 @@ jump to where they are.
 flowcharts, architecture and network diagrams. Readers see a picture of it; editors click it to
 change it. Diagrams imported from Confluence's draw.io app stay editable.
 
+**Whiteboard pages:** Choose **Whiteboard** in **Create**, or use the whiteboard button next to
+**+** in the page tree. The new item has its own title and opens straight onto its Excalidraw canvas. If you can
+edit the page, it opens ready for drawing unless the workspace or your profile selects reading
+mode. You can pan and zoom in reading mode and click **Edit** to start drawing. In editing mode,
+click the title in the header to rename the board. While drawing together, you can see other
+editors’ named cursors. Changes save automatically. If your connection drops, keep the
+board open so it can sync your changes when you reconnect. Pasted images are page attachments
+and need a connection to upload. Viewers can pan and zoom without changing the board. The page
+history stores the editable scene; HTML, Word and PDF exports can show its PNG preview.
+
 Tables have a toolbar for rows, columns, header rows, merged cells, cell colours, sorting and the
 width (normal, wide, full). People who only read a page sort a table by clicking a header cell
 (again for the reverse order, a third time for the order as written); the page stays as it is.

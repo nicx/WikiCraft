@@ -3,10 +3,10 @@
 import { t } from '../i18n'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Excalidraw, convertToExcalidrawElements, exportToBlob, serializeAsJSON } from '@excalidraw/excalidraw'
+import { convertToExcalidrawElements, exportToBlob, serializeAsJSON } from '@excalidraw/excalidraw'
 import type { BinaryFileData, DataURL, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { FileId } from '@excalidraw/excalidraw/element/types'
-import '@excalidraw/excalidraw/index.css'
+import DrawingCanvas from './DrawingCanvas'
 
 
 export default function DrawingEditor({
@@ -60,12 +60,6 @@ export default function DrawingEditor({
   }, [api, image])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  let initialData = undefined
-  try {
-    initialData = initial ? JSON.parse(initial) : undefined
-  } catch {
-    initialData = undefined
-  }
   const save = async () => {
     if (!api) return
     setBusy(true)
@@ -101,7 +95,7 @@ export default function DrawingEditor({
         <button className="btn btn-primary" onClick={save} disabled={busy || !api}>{busy ? t('Saving…') : t('Save')}</button>
       </div>
       <div className="drawing-canvas">
-        <Excalidraw autoFocus excalidrawAPI={setApi} initialData={initialData} theme={dark ? 'dark' : 'light'} UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false } }} />
+        <DrawingCanvas autoFocus excalidrawAPI={setApi} scene={initial} theme={dark ? 'dark' : 'light'} />
       </div>
     </div>,
     document.body,

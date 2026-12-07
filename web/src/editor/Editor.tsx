@@ -488,7 +488,7 @@ export function PresenceAvatars({ users }: { users: Presence[] }) {
   return (
     <div className="presence" title={users.map((u) => u.name).join(', ')}>
       {users.slice(0, 5).map((u) => (
-        <button key={u.clientId} type="button" className="avatar presence-avatar" style={{ background: u.color }} title={tr('{name}: jump to their cursor', { name: u.name })} onClick={() => jump(u)}>
+        <button key={u.clientId} type="button" className="avatar presence-avatar" style={{ backgroundColor: `color-mix(in srgb, ${u.color} var(--presence-colour-weight, 100%), black)` }} title={tr('{name}: jump to their cursor', { name: u.name })} onClick={() => jump(u)}>
           {initials(u.name)}
         </button>
       ))}

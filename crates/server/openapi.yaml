@@ -210,6 +210,8 @@ components:
           - page
           - folder
           - blog
+          - link
+          - whiteboard
         title: *id001
         content:
           $ref: '#/components/schemas/PmNode'
@@ -272,6 +274,8 @@ components:
           - page
           - folder
           - blog
+          - link
+          - whiteboard
         content:
           $ref: '#/components/schemas/PmNode'
         markdown:
@@ -2824,7 +2828,7 @@ paths:
     put:
       tags:
       - Pages
-      summary: Replace the content (live editors get the change)
+      summary: Replace the content and broadcast it to live editors. Whiteboards accept a single drawing node.
       operationId: put_pages_id_content
       parameters:
       - name: id

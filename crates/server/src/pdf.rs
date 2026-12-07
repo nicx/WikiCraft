@@ -26,7 +26,7 @@ use uuid::Uuid;
 use wikicraft_doc_model::html::safe_url;
 use wikicraft_doc_model::{Mark, Node, icons, marks, nodes, text};
 
-use crate::docx::{DocxInput, attachment_id, checkbox_svg, hex_color, line_icon_svg};
+use crate::docx::{DocxInput, checkbox_svg, hex_color, image_id, line_icon_svg};
 use crate::routes::reports::Snapshot;
 
 /// What goes around the pages.
@@ -515,7 +515,7 @@ impl Renderer<'_> {
                     };
                     captions.push((c.to_string(), align));
                 }
-                let img = attachment_id(src).and_then(|id| self.input.images.get(&id).map(|i| (id, i)));
+                let img = image_id(src).and_then(|id| self.input.images.get(&id).map(|i| (id, i)));
                 match img {
                     Some((id, img)) => {
                         let (png, natural) = (img.png.clone(), img.w);

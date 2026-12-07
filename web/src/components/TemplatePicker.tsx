@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { SymbolTile, parseSymbol } from '../icons'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Eye, FilePlus2, Link2 } from 'lucide-react'
+import { ArrowLeft, Eye, FilePlus2, Link2, Presentation } from 'lucide-react'
 import { api } from '../api'
 import { Modal, Spinner, useToast } from '../ui'
 
@@ -65,10 +65,10 @@ export default function TemplatePicker({ spaceKey, parentId, onClose }: { spaceK
       void create(t.id)
     }
   }
-  const create = async (templateId?: string, variables?: Record<string, string>) => {
+  const create = async (templateId?: string, variables?: Record<string, string>, kind: 'page' | 'whiteboard' = 'page') => {
     setBusy(true)
     try {
-      const r = await api.post<{ id: string }>('/pages', { spaceKey, parentId: parentId ?? undefined, templateId, title: templateId ? undefined : tr('Untitled'), blank: !templateId, draft, variables })
+      const r = await api.post<{ id: string }>('/pages', { spaceKey, parentId: parentId ?? undefined, kind, templateId, title: templateId ? undefined : tr('Untitled'), blank: !templateId, draft, variables })
       qc.invalidateQueries({ queryKey: ['tree', spaceKey] })
       onClose()
       nav(`/pages/${r.id}?new=1`)
@@ -181,6 +181,7 @@ export default function TemplatePicker({ spaceKey, parentId, onClose }: { spaceK
         <input type="checkbox" checked={draft} onChange={(e) => rememberDraft(e.target.checked)} />{tr('Start as a private draft: only you see it until you publish it')}</label>
       <div className="grid-cards">
         {card('blank', <FilePlus2 size={22} />, tr('Blank page'), tr('Start from scratch'), () => create())}
+        {card('whiteboard', <Presentation size={22} />, tr('Whiteboard'), tr('A page that opens directly on its canvas'), () => create(undefined, undefined, 'whiteboard'))}
         {card('link', <Link2 size={22} />, tr('Link to a website'), tr('A page-tree item that opens an external page'), () => void createLink())}
         {ordered.map((t) => card(t.id, <SymbolTile value={parseSymbol(t.icon) ? t.icon : 'document:slate'} size={30} />, t.name, !parentId && t.filedUnder ? tr('{value} · goes under “{filedUnder}”', { value: t.description ?? '', filedUnder: t.filedUnder }) : t.description, () => choose(t), t.id === def ? defLabel : t.builtin ? undefined : t.spaceKey ? 'space' : 'workspace', () => setPreview(t)))}
       </div>

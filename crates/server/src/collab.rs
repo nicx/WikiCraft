@@ -105,6 +105,7 @@ impl Presence {
 
 pub struct Room {
     pub page_id: Uuid,
+    whiteboard: bool,
     doc: Mutex<yrs::Doc>,
     presence: Mutex<Presence>,
     tx: broadcast::Sender<(u64, Arc<Vec<u8>>)>,
@@ -129,10 +130,11 @@ pub struct Room {
 }
 
 impl Room {
-    fn new(page_id: Uuid, doc: yrs::Doc, relay: Option<mpsc::UnboundedSender<crate::cluster::Outgoing>>) -> Self {
+    fn new(page_id: Uuid, doc: yrs::Doc, whiteboard: bool, relay: Option<mpsc::UnboundedSender<crate::cluster::Outgoing>>) -> Self {
         let (tx, _) = broadcast::channel(1024);
         Self {
             page_id,
+            whiteboard,
             doc: Mutex::new(doc),
             presence: Mutex::new(Presence::default()),
             tx,
@@ -158,7 +160,11 @@ impl Room {
 
     /// Current document as ProseMirror JSON.
     pub fn snapshot(&self) -> Node {
-        self.with_doc(ydoc::doc_to_pm)
+        self.with_doc(|d| self.document_json(d))
+    }
+
+    fn document_json(&self, doc: &yrs::Doc) -> Node {
+        if self.whiteboard { crate::whiteboard::snapshot(doc) } else { ydoc::doc_to_pm(doc) }
     }
 
     /// Replaces the document content (REST edits, version restore) and broadcasts the change.
@@ -166,9 +172,13 @@ impl Room {
     pub fn replace_content(&self, pm: &Node, editor: Option<Uuid>) {
         let update = self.with_doc(|doc| {
             let mut pm = pm.clone();
-            blocks::adopt_ids(&ydoc::doc_to_pm(doc), &mut pm);
+            blocks::adopt_ids(&self.document_json(doc), &mut pm);
             let before: StateVector = doc.transact().state_vector();
-            ydoc::write_pm(doc, &pm);
+            if self.whiteboard {
+                crate::whiteboard::write(doc, &pm);
+            } else {
+                ydoc::write_pm(doc, &pm);
+            }
             doc.transact().encode_state_as_update_v1(&before)
         });
         self.publish(crate::cluster::KIND_DOC, &update);
@@ -286,9 +296,10 @@ impl Rooms {
         if let Some(r) = self.get(page_id) {
             return Ok(r);
         }
-        let row: Option<(Option<Vec<u8>>, serde_json::Value)> =
-            sqlx::query_as("SELECT ydoc, content FROM pages WHERE id = $1 AND deleted_at IS NULL").bind(page_id).fetch_optional(&state.db).await?;
-        let Some((ystate, content)) = row else { return Err(ApiError::NotFound("page")) };
+        let row: Option<(String, Option<Vec<u8>>, serde_json::Value)> =
+            sqlx::query_as("SELECT kind, ydoc, content FROM pages WHERE id = $1 AND deleted_at IS NULL").bind(page_id).fetch_optional(&state.db).await?;
+        let Some((kind, ystate, content)) = row else { return Err(ApiError::NotFound("page")) };
+        let whiteboard = kind == "whiteboard";
         let mut doc = ydoc::new_doc();
         match ystate {
             Some(bytes) if !bytes.is_empty() => {
@@ -300,7 +311,11 @@ impl Rooms {
                 // theirs, otherwise both seeds would merge into duplicated content
                 let mut pm = Node::from_json(&content).unwrap_or_else(|_| Node::empty_doc());
                 blocks::ensure_ids(&mut pm);
-                ydoc::write_pm(&doc, &pm);
+                if whiteboard {
+                    crate::whiteboard::write(&doc, &pm);
+                } else {
+                    ydoc::write_pm(&doc, &pm);
+                }
                 let claimed = sqlx::query("UPDATE pages SET ydoc = $1, content = $3, schema_version = $4 WHERE id = $2 AND ydoc IS NULL")
                     .bind(ydoc::encode_state(&doc))
                     .bind(page_id)
@@ -318,8 +333,8 @@ impl Rooms {
                 }
             }
         }
-        let ids = assign_block_ids(state, page_id, &doc).await?;
-        let room = Arc::new(Room::new(page_id, doc, state.relay.as_ref().map(|r| r.tx.clone())));
+        let ids = if whiteboard { None } else { assign_block_ids(state, page_id, &doc).await? };
+        let room = Arc::new(Room::new(page_id, doc, whiteboard, state.relay.as_ref().map(|r| r.tx.clone())));
         let room = self.map.entry(page_id).or_insert(room).clone();
         if let Some(update) = ids {
             // live rooms on other replicas (and their clients) get the ids too
@@ -432,7 +447,7 @@ async fn save(state: &AppState, room: &Room, editor: Option<Uuid>, edited: bool)
                 let _ = room.tx.send((0, Arc::new(Message::Sync(SyncMessage::Update(diff)).encode_v1())));
             }
         }
-        let (bytes, pm) = room.with_doc(|d| (ydoc::encode_state(d), ydoc::doc_to_pm(d)));
+        let (bytes, pm) = room.with_doc(|d| (ydoc::encode_state(d), room.document_json(d)));
         sqlx::query(
             "UPDATE pages SET ydoc = $1, content = $2, text_content = $3,
                  updated_at = CASE WHEN $6 THEN now() ELSE updated_at END,
@@ -638,7 +653,27 @@ async fn handle_socket(state: AppState, socket: WebSocket, room: Arc<Room>, user
                     let _ = room.tx.send((conn_id, Arc::new(msg)));
                 }
             }
-            Message::Awareness(update) => {
+            Message::Awareness(mut update) => {
+                if room.whiteboard {
+                    update.clients.retain(|_, entry| {
+                        if &*entry.json == "null" {
+                            return true;
+                        }
+                        if entry.json.len() > MAX_PRESENCE_JSON {
+                            return false;
+                        }
+                        let (Some(user), Ok(mut value)) = (&user, serde_json::from_str::<serde_json::Value>(&entry.json)) else { return false };
+                        let Some(fields) = value.as_object_mut() else { return false };
+                        let color = fields
+                            .get("user")
+                            .and_then(|v| v["color"].as_str())
+                            .filter(|c| c.len() == 7 && c.starts_with('#') && c.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit))
+                            .unwrap_or("#5675a1");
+                        fields.insert("user".into(), serde_json::json!({"name": user.name, "color": color}));
+                        entry.json = Arc::from(value.to_string());
+                        true
+                    });
+                }
                 let accepted = room.presence.lock().expect("presence lock").apply(conn_id, update);
                 if !accepted.clients.is_empty() {
                     room.publish(crate::cluster::KIND_AWARENESS, &accepted.encode_v1());
