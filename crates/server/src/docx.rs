@@ -818,7 +818,7 @@ impl Renderer<'_> {
         let label = Run::new().add_text(&snap.title).size(18).bold().color(MUTED);
         out.push(Block::P(Box::new(Self::indented(Paragraph::new().keep_next(true).line_spacing(spacing(120, 60)), ctx).add_run(label))));
         if snap.rows.is_empty() {
-            out.push(Block::P(Box::new(Self::indented(Paragraph::new(), ctx).add_run(Run::new().add_text(snap.empty).italic().color(MUTED)))));
+            out.push(Block::P(Box::new(Self::indented(Paragraph::new(), ctx).add_run(Run::new().add_text(&snap.empty).italic().color(MUTED)))));
             return;
         }
         let cols = snap.header.len().max(1);

@@ -16,6 +16,7 @@ use crate::app::AppState;
 use crate::auth::MaybeUser;
 use crate::authz::Principal;
 use crate::error::{ApiError, ApiResult};
+use crate::i18n::tr;
 use crate::routes::properties::{self as page_props, Property};
 use crate::routes::search::{filter_visible, visible_spaces};
 use crate::routes::spaces::workspace_of;
@@ -424,13 +425,13 @@ pub async fn decisions_report(State(state): State<AppState>, MaybeUser(user): Ma
     Ok(Json(decisions_for(&state, &p, &q).await?))
 }
 
-/// A report macro evaluated once, for static exports (Word): a titled table.
+/// A report macro evaluated once, for static exports (Word): a titled table, in the reader's language.
 pub struct Snapshot {
     pub title: String,
     pub header: Vec<String>,
     /// cells: text and an optional link
     pub rows: Vec<Vec<(String, Option<String>)>>,
-    pub empty: &'static str,
+    pub empty: String,
 }
 
 /// Values of `key = x`, `key = "x"` and `key in (a, b)` clauses of a CQL query.
@@ -496,8 +497,9 @@ fn query_spec(params: &serde_json::Map<String, Value>, current_space: &str) -> (
     (labels, spaces, all)
 }
 
-/// Evaluates a live report macro on page `page_id` (in space `space_key`) for `p`.
-/// `None` for macros that aren't reports.
+/// Evaluates a live report macro on page `page_id` (in space `space_key`) for `p`, with headings
+/// in `lang`. `None` for macros that aren't reports.
+#[allow(clippy::too_many_arguments)]
 pub async fn snapshot(
     state: &AppState,
     p: &Principal,
@@ -506,6 +508,7 @@ pub async fn snapshot(
     page_id: Uuid,
     space_key: &str,
     base: &str,
+    lang: &str,
 ) -> ApiResult<Option<Snapshot>> {
     let get = |k: &str| params.get(k).and_then(|v| v.as_str()).map(str::to_string);
     let num = |keys: &[&str], default: i64| keys.iter().find_map(|k| get(k).and_then(|v| v.trim().parse::<i64>().ok())).unwrap_or(default);
@@ -517,7 +520,9 @@ pub async fn snapshot(
         Some(ws) => crate::routes::branding::date_format(state, ws).await?,
         None => "auto".into(),
     };
-    let date = |d: chrono::DateTime<chrono::Utc>| crate::routes::branding::format_day(&fmt, d.date_naive());
+    // "auto": as people write dates in the reader's language
+    let day = |d: chrono::NaiveDate| if fmt == "auto" { crate::i18n::date(lang, d, false) } else { crate::routes::branding::format_day(&fmt, d) };
+    let date = |d: chrono::DateTime<chrono::Utc>| day(d.date_naive());
     let snap = match name {
         "contentbylabel" | "recently-updated" => {
             let recent = name == "recently-updated";
@@ -550,23 +555,28 @@ pub async fn snapshot(
             if get("reverse").as_deref() == Some("true") {
                 rows.reverse();
             }
-            let mut header = vec!["Page".to_string(), "Space".into(), "Updated".into()];
+            let mut header = vec![tr(lang, "Page", &[]), tr(lang, "Space", &[]), tr(lang, "Updated", &[])];
             if !recent {
-                header.push("Labels".into());
+                header.push(tr(lang, "Labels", &[]));
             }
             Snapshot {
                 title: if recent {
-                    "Recently updated".into()
+                    tr(lang, "Recently updated", &[])
                 } else if labels.is_empty() {
-                    "Pages".into()
+                    tr(lang, "Pages", &[])
+                } else if all {
+                    tr(lang, "Pages with all of the labels {labels}", &[("labels", &labels.join(", "))])
                 } else {
-                    format!("Pages labelled {}", labels.join(if all { " and " } else { ", " }))
+                    tr(lang, "Pages labelled {labels}", &[("labels", &labels.join(", "))])
                 },
                 header,
                 rows: rows
                     .into_iter()
                     .map(|r| {
-                        let updated = format!("{}{}", date(r.updated_at), r.updated_by_name.as_ref().map(|n| format!(" by {n}")).unwrap_or_default());
+                        let updated = match &r.updated_by_name {
+                            Some(n) => tr(lang, "{date} by {name}", &[("date", &date(r.updated_at)), ("name", n)]),
+                            None => date(r.updated_at),
+                        };
                         let mut row = vec![(r.title.clone(), link(r.id)), (r.space_name.clone(), None), (updated, None)];
                         if !recent {
                             row.push((r.labels.join(", "), None));
@@ -574,7 +584,7 @@ pub async fn snapshot(
                         row
                     })
                     .collect(),
-                empty: "No pages found.",
+                empty: tr(lang, "No pages found.", &[]),
             }
         }
         "detailssummary" | "content-report-table" => {
@@ -603,8 +613,12 @@ pub async fn snapshot(
             let headings = list(&get("headings"));
             let columns: Vec<String> = if headings.is_empty() { columns.into_iter().take(8).collect() } else { headings };
             Snapshot {
-                title: if labels.is_empty() { "Page properties".into() } else { format!("Page properties: {}", labels.join(", ")) },
-                header: std::iter::once("Page".to_string()).chain(columns.iter().cloned()).collect(),
+                title: if labels.is_empty() {
+                    tr(lang, "Page properties", &[])
+                } else {
+                    tr(lang, "Page properties: {labels}", &[("labels", &labels.join(", "))])
+                },
+                header: std::iter::once(tr(lang, "Page", &[])).chain(columns.iter().cloned()).collect(),
                 rows: table
                     .into_iter()
                     .map(|(r, props, typed)| {
@@ -626,7 +640,7 @@ pub async fn snapshot(
                             .collect()
                     })
                     .collect(),
-                empty: "No pages with page properties and this label.",
+                empty: tr(lang, "No pages with page properties and this label.", &[]),
             }
         }
         "tasks-report-macro" => {
@@ -655,32 +669,32 @@ pub async fn snapshot(
                 Err(_) => tasks_for(state, p, &ReportQuery { due_from: None, due_to: None, ..q }).await?,
             };
             Snapshot {
-                title: format!(
-                    "Tasks ({})",
-                    if status == "open" {
-                        "open"
-                    } else if status == "done" {
-                        "completed"
-                    } else {
-                        "all"
-                    }
-                ),
+                title: if status == "open" {
+                    tr(lang, "Tasks (open)", &[])
+                } else if status == "done" {
+                    tr(lang, "Tasks (completed)", &[])
+                } else {
+                    tr(lang, "Tasks (all)", &[])
+                },
                 // the done column only says something when finished tasks are listed too
-                header: ["Done", "Task", "Assignee", "Due", "Page"].iter().skip(usize::from(status == "open")).map(|h| h.to_string()).collect(),
+                header: [tr(lang, "Done", &[]), tr(lang, "Task", &[]), tr(lang, "Assignee", &[]), tr(lang, "Due", &[]), tr(lang, "Page", &[])]
+                    .into_iter()
+                    .skip(usize::from(status == "open"))
+                    .collect(),
                 rows: rows
                     .into_iter()
                     .map(|t| {
                         let row = vec![
-                            ((if t.done { "Yes" } else { "No" }).to_string(), None),
+                            (if t.done { tr(lang, "Yes", &[]) } else { tr(lang, "No", &[]) }, None),
                             (t.text, None),
                             (t.assignee_name.unwrap_or_default(), None),
-                            (t.due.map(|d| crate::routes::branding::format_day(&fmt, d)).unwrap_or_default(), None),
+                            (t.due.map(day).unwrap_or_default(), None),
                             (t.page_title, link(t.page_id)),
                         ];
                         row.into_iter().skip(usize::from(status == "open")).collect()
                     })
                     .collect(),
-                empty: "No tasks.",
+                empty: tr(lang, "No tasks.", &[]),
             }
         }
         "decisionreport" => {
@@ -693,10 +707,10 @@ pub async fn snapshot(
             };
             let rows = decisions_for(state, p, &q).await?;
             Snapshot {
-                title: "Decision log".into(),
-                header: vec!["Decision".into(), "Page".into(), "Updated".into()],
+                title: tr(lang, "Decision log", &[]),
+                header: vec![tr(lang, "Decision", &[]), tr(lang, "Page", &[]), tr(lang, "Updated", &[])],
                 rows: rows.into_iter().map(|d| vec![(d.text, None), (d.page_title, link(d.page_id)), (date(d.updated_at), None)]).collect(),
-                empty: "No decisions recorded yet.",
+                empty: tr(lang, "No decisions recorded yet.", &[]),
             }
         }
         "attachments" => {
@@ -706,13 +720,13 @@ pub async fn snapshot(
                     .fetch_all(&state.db)
                     .await?;
             Snapshot {
-                title: "Attachments".into(),
-                header: vec!["File".into(), "Size".into()],
+                title: tr(lang, "Attachments", &[]),
+                header: vec![tr(lang, "File", &[]), tr(lang, "Size", &[])],
                 rows: rows
                     .into_iter()
                     .map(|(id, name, size)| vec![(name, Some(format!("{base}/api/attachments/{id}/content"))), (human_size(size), None)])
                     .collect(),
-                empty: "No attachments on this page.",
+                empty: tr(lang, "No attachments on this page.", &[]),
             }
         }
         _ => return Ok(None),

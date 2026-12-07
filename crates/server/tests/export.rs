@@ -742,11 +742,19 @@ async fn exports_speak_the_readers_language() {
     let home = sp["homePageId"].as_str().unwrap().to_string();
     let (_, pg) = app.post(&owner, "/pages", json!({"spaceKey": "LNG", "parentId": home, "title": "Bericht", "markdown": "Text"})).await;
     let pg = pg["id"].as_str().unwrap().to_string();
+    let doc = json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": "Text"}]},
+        {"type": "taskList", "content": [
+            {"type": "taskItem", "attrs": {"checked": true}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Vorlage prüfen"}]}]}]},
+        {"type": "macro", "attrs": {"name": "tasks-report-macro", "params": {"status": "all"}}},
+    ]});
+    assert_eq!(app.put(&owner, &format!("/pages/{pg}/content"), json!({"content": doc})).await.0, 200);
 
     // English by default
     let r = owner.get(app.url(&format!("/pages/{pg}/export?format=docx"))).send().await.unwrap();
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(r.bytes().await.unwrap().to_vec())).unwrap();
-    assert!(entry(&mut z, "word/document.xml").contains("Last updated"));
+    let xml = entry(&mut z, "word/document.xml");
+    assert!(xml.contains("Last updated") && xml.contains("Tasks (all)") && xml.contains("Assignee"), "{xml}");
 
     // the reader's own language: Word subtitle, static HTML pages and index
     assert_eq!(app.put(&owner, "/me/profile", json!({"language": "de"})).await.0, 200);
@@ -754,6 +762,8 @@ async fn exports_speak_the_readers_language() {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(r.bytes().await.unwrap().to_vec())).unwrap();
     let xml = entry(&mut z, "word/document.xml");
     assert!(xml.contains("Zuletzt aktualisiert am") && !xml.contains("Last updated"), "{xml}");
+    // report macros: title, headings and the empty note
+    assert!(xml.contains("Aufgaben (alle)") && xml.contains("Zugewiesen an") && xml.contains(">Ja<") && !xml.contains("Assignee"), "{xml}");
     let r = owner.get(app.url(&format!("/pages/{pg}/export?format=html"))).send().await.unwrap();
     assert!(r.text().await.unwrap().starts_with("<!doctype html><html lang=\"de\">"));
 

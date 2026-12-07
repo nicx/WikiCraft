@@ -682,7 +682,7 @@ impl Renderer<'_> {
     fn snapshot(&mut self, snap: &Snapshot) -> String {
         let label = format!("#strong[{}];", muted(&t(&snap.title), Some(8.5)));
         if snap.rows.is_empty() {
-            return format!("{label}\n\n#emph[{}];", muted(&t(snap.empty), None));
+            return format!("{label}\n\n#emph[{}];", muted(&t(&snap.empty), None));
         }
         let cols = snap.header.len().max(1);
         let head: Vec<String> = snap.header.iter().map(|h| format!("table.cell(fill: rgb(\"#F1F5F9\"))[#strong[{}]]", t(h))).collect();

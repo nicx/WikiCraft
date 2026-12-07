@@ -1752,7 +1752,7 @@ async fn docx_page(state: &AppState, p: &Principal, lang: &str, id: Uuid, title:
     for (name, params) in found.iter() {
         let snap = if *macro_budget > 0 {
             *macro_budget -= 1;
-            crate::routes::reports::snapshot(state, p, name, params, id, &space_key, &base).await?
+            crate::routes::reports::snapshot(state, p, name, params, id, &space_key, &base, lang).await?
         } else {
             None
         };

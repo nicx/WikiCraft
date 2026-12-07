@@ -47,11 +47,16 @@ The catalogs also hold texts from the server, which `extract` finds in `crates/s
   be added to `CATALOGS` in `i18n.rs` for e-mails.
 - **Error messages** written as a literal (`ApiError::bad("title is required")`,
   `ApiError::NotFound("page")` → `page not found`) are translated by the browser when it shows
-  them. Messages built with `format!` stay English, and API clients always get English.
+  them. A message with values in it uses placeholders instead of `format!`:
+  `ApiError::bad_t("{name} is longer than {max} characters", &[("name", &name), ("max", &max)])`
+  (also `conflict_t`, `denied_t`). The response's `message` stays English for API clients and
+  carries `template` and `vars` beside it, which the browser looks up in its catalog.
 
 - **Exports** (PDF, Word, HTML) are written in the language of the person exporting (else the
   workspace's default): footers, "Last updated" lines, the PDF contents and cover, the static
-  site's index. Dates there use the language's month names (`i18n::date`).
+  site's index, and the titles, column headings and empty notes of report tables (tasks, page
+  properties, labels, decisions, attachments). Dates there use the language's month names
+  (`i18n::date`) unless the workspace set a fixed date format.
 
-Not translated yet: server messages built from pieces (`format!`), and the column headings of
-report tables in Word/PDF exports.
+Not translated yet: technical server messages that pass on another library's error (`multipart:
+…`, `invalid JSON: …`, CQL syntax errors, web address checks).
