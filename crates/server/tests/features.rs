@@ -88,6 +88,61 @@ async fn whiteboard_is_one_versioned_drawing_with_page_permissions() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn whiteboard_timer_is_shared_versioned_and_permission_checked() {
+    let app = spawn().await;
+    let owner = app.setup().await;
+    let (viewer, _) = app.user(&owner, "timer-viewer@example.test", "member").await;
+    let (status, space) = app.post(&owner, "/spaces", json!({"key": "RETRO", "name": "Retros", "defaultRole": "viewer"})).await;
+    assert_eq!(status, 201, "{space}");
+    let (status, board) = app.post(&owner, "/pages", json!({"spaceKey": "RETRO", "title": "Workshop", "kind": "whiteboard"})).await;
+    assert_eq!(status, 201, "{board}");
+    let page_url = format!("/pages/{}", board["id"].as_str().unwrap());
+    let url = format!("{page_url}/timer");
+    let start = json!({"revision": 0, "action": "start", "seconds": 120});
+    assert_eq!(app.get(&viewer, &url).await, (200, json!({"revision": 0, "status": "idle", "remainingMs": 0})));
+    assert_eq!(app.post(&viewer, &url, start.clone()).await.0, 403);
+    assert_eq!(app.post(&owner, &url, json!({"revision": 0, "action": "start", "seconds": 0})).await.0, 400);
+    assert_eq!(app.post(&owner, &url, json!({"revision": 0, "action": "start", "seconds": 7201})).await.0, 400);
+    let home_timer = format!("/pages/{}/timer", space["homePageId"].as_str().unwrap());
+    assert_eq!(app.get(&owner, &home_timer).await.0, 400);
+    assert_eq!(app.post(&owner, &home_timer, start.clone()).await.0, 400);
+
+    let (status, started) = app.post(&owner, &url, start).await;
+    assert_eq!(status, 200, "{started}");
+    assert_eq!(started, json!({"revision": 1, "status": "running", "remainingMs": 120000}));
+    let pause = json!({"revision": 1, "action": "pause"});
+    let (status, paused) = app.post(&owner, &url, pause).await;
+    assert_eq!(status, 200, "{paused}");
+    assert_eq!(paused["status"], "paused");
+    assert_eq!(app.get(&viewer, &url).await, (200, paused.clone()));
+    let extend = json!({"revision": 2, "action": "extend"});
+    let (a, b) = tokio::join!(app.post(&owner, &url, extend.clone()), app.post(&owner, &url, extend));
+    let (winner, stale) = if a.0 == 200 { (a, b) } else { (b, a) };
+    assert_eq!(stale.0, 409, "{stale:?}");
+    assert_eq!(winner.1, json!({"revision": 3, "status": "paused", "remainingMs": paused["remainingMs"].as_i64().unwrap() + 60_000}));
+    let (status, resumed) = app.post(&owner, &url, json!({"revision": 3, "action": "resume"})).await;
+    assert_eq!(status, 200, "{resumed}");
+    assert_eq!(resumed["status"], "running");
+    let (status, reset) = app.post(&owner, &url, json!({"revision": 4, "action": "reset"})).await;
+    assert_eq!(status, 200, "{reset}");
+    assert_eq!(reset, json!({"revision": 5, "status": "idle", "remainingMs": 0}));
+
+    assert_eq!(app.post(&owner, &url, json!({"revision": 5, "action": "start", "seconds": 1})).await.0, 200);
+    let finished = app
+        .eventually(|| async {
+            let (_, snapshot) = app.get(&viewer, &url).await;
+            (snapshot["status"] == "finished").then_some(snapshot)
+        })
+        .await;
+    assert_eq!(finished, json!({"revision": 6, "status": "finished", "remainingMs": 0}));
+    assert_eq!(app.get(&owner, &page_url).await.1["version"], 1);
+    let (_, me) = app.get(&owner, "/me").await;
+    let restrict = json!({"restrictions": [{"kind": "view", "subjectType": "user", "subjectId": me["user"]["id"]}]});
+    assert_eq!(app.put(&owner, &format!("{page_url}/restrictions"), restrict).await.0, 204);
+    assert_eq!(app.get(&viewer, &url).await.0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn whiteboard_text_is_searchable() {
     let app = spawn().await;
     let owner = app.setup().await;

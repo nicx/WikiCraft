@@ -95,6 +95,13 @@ board open so it can sync your changes when you reconnect. Pasted images are pag
 and need a connection to upload. Viewers can pan and zoom without changing the board. The page
 history stores the editable scene; HTML, Word and PDF exports can show its PNG preview.
 
+For a timed exercise, open **Workshop** on the right above the canvas in editing mode, enter a
+duration (up to 120 minutes) and choose **Start timer**. The countdown stays visible when the
+panel closes. Reopen **Workshop** to pause, resume, add a minute, or reset it.
+Everyone who can read the board sees the shared time, including people who join after it starts
+or reconnect. The timer keeps running if you close the board; it is separate from the drawing and
+does not appear in page versions, copies or exports.
+
 Tables have a toolbar for rows, columns, header rows, merged cells, cell colours, sorting and the
 width (normal, wide, full). People who only read a page sort a table by clicking a header cell
 (again for the reverse order, a third time for the order as written); the page stays as it is.
