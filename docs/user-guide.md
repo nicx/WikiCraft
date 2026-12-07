@@ -87,7 +87,9 @@ don’t move while you add notes; right-click the canvas and choose **Unlock all
 For a blank board in one click, use the whiteboard button next to **+** in the page tree. The board opens straight onto its Excalidraw canvas. If you can
 edit the page, it opens ready for drawing unless the workspace or your profile selects reading
 mode. You can pan and zoom in reading mode and click **Edit** to start drawing. In editing mode,
-click the title in the header to rename the board. While drawing together, you can see other
+click **Add sticky note** above the canvas to insert a colored note. Double-click the note to
+change its text; moving, duplicating or deleting the note also moves, duplicates or deletes its
+text. Click the title in the header to rename the board. While drawing together, you can see other
 editors’ named cursors. Changes save automatically. If your connection drops, keep the
 board open so it can sync your changes when you reconnect. Pasted images are page attachments
 and need a connection to upload. Viewers can pan and zoom without changing the board. The page

@@ -280,6 +280,60 @@ test('three whiteboard editors merge changes after a connection drops', async ({
   await ctx.close()
 })
 
+test('sticky notes stay bound to their text and sync to another editor', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState })
+  const page = await ctx.newPage()
+  const created = await page.request.post('/api/pages', {
+    headers: { 'x-wikicraft': '1' }, data: { spaceKey: 'PRODUCT', title: 'Sticky note board', kind: 'whiteboard' },
+  })
+  expect(created.status()).toBe(201)
+  const { id } = await created.json()
+  const colleague = await login(browser, { name: 'Ana', email: 'ana-board@e2e.test', password: 'whiteboard-pass-123' })
+  await colleague.addInitScript(() => {
+    const drawText = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (text === 'Shorter demos') document.documentElement.dataset.stickyNoteSeen = 'true'
+      drawText.call(this, text, ...args)
+    }
+  })
+  await colleague.goto(`/pages/${id}`)
+  await expect(colleague.getByRole('button', { name: 'Add sticky note' })).toBeEnabled()
+  await page.goto(`/pages/${id}`)
+  await page.getByRole('button', { name: 'Add sticky note' }).click()
+  const canvas = page.locator('canvas.interactive')
+  const bounds = (await canvas.boundingBox())!
+  const center = { x: bounds.width / 2, y: bounds.height / 2 }
+  await canvas.dblclick({ position: center })
+  const textEditor = page.locator('textarea.excalidraw-wysiwyg')
+  await textEditor.fill('Shorter demos')
+  await textEditor.press('Escape')
+  await expect(colleague.locator('html')).toHaveAttribute('data-sticky-note-seen', 'true')
+
+  type NoteElement = { id: string; type: string; x: number; containerId?: string; text?: string }
+  const noteElements = async (): Promise<NoteElement[]> => {
+    const board = await (await page.request.get(`/api/pages/${id}`)).json()
+    const scene = board.content.content[0].attrs.scene
+    return scene ? JSON.parse(scene).elements : []
+  }
+  const [note, label] = await noteElements()
+  expect(note).toMatchObject({ type: 'rectangle', fillStyle: 'solid', opacity: 100 })
+  expect(label).toMatchObject({ containerId: note.id, type: 'text', text: 'Shorter demos', strokeColor: '#000000' })
+  await canvas.click({ position: center })
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await noteElements()).map(({ x }) => x)).toEqual([note.x + 1, label.x + 1])
+  await page.keyboard.press('Control+d')
+  await expect.poll(async () => (await noteElements()).length).toBe(4)
+  await page.keyboard.press('Delete')
+  await expect.poll(async () => (await noteElements()).map(({ id }) => id)).toEqual([note.id, label.id])
+
+  await colleague.reload()
+  await expect(colleague.locator('html')).toHaveAttribute('data-sticky-note-seen', 'true')
+  await page.getByRole('button', { name: 'Done editing', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Add sticky note' })).toHaveCount(0)
+  await colleague.context().close()
+  await ctx.close()
+})
+
 test('pages and whiteboards follow the workspace opening mode and profile override', async ({ browser }) => {
   const ctx = await browser.newContext({ storageState: ownerState })
   const page = await ctx.newPage()
