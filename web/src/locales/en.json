@@ -67,6 +67,10 @@
   "one": "edited ({count} version)",
   "other": "edited ({count} versions)"
  },
+ "Exported from WikiCraft on {date} · {count} pages": {
+  "one": "Exported from WikiCraft on {date} · {count} page",
+  "other": "Exported from WikiCraft on {date} · {count} pages"
+ },
  "Include the {count} child pages and everything below": {
   "one": "Include the child page and everything below",
   "other": "Include the {count} child pages and everything below"

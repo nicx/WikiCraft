@@ -26,6 +26,7 @@ use zip::write::SimpleFileOptions;
 use crate::app::{AppState, new_id};
 use crate::auth::{USER_COLUMNS, User};
 use crate::authz::{Principal, Role, space_role, visible_page_ids};
+use crate::i18n::{tr, tr_n};
 use crate::routes::pages::{NewPage, insert_page};
 use crate::routes::properties::Property;
 
@@ -203,6 +204,7 @@ pub async fn run_export(state: &AppState, job_id: Uuid, actor: Uuid, input: &Val
     let space_id: Uuid = serde_json::from_value(input.get("spaceId").cloned().unwrap_or_default())?;
     let format: Format = serde_json::from_value(input.get("format").cloned().unwrap_or(json!("html")))?;
     let user = load_user(state, actor).await?;
+    let lang = crate::i18n::user_language(state, actor).await;
     let p = Principal::load(state, Some(user)).await?;
     let access = crate::authz::load_space_access(state, space_id).await?;
     let role = space_role(state, &p, &access).await?;
@@ -309,7 +311,7 @@ pub async fn run_export(state: &AppState, job_id: Uuid, actor: Uuid, input: &Val
                     let mut doc = pg.doc.clone();
                     relink(&mut doc, &file, ext, &page_files, &att_files, &base);
                     let body = if format == Format::Html {
-                        html_page(pg, &doc, &file, &by_id, ext, &name)
+                        html_page(lang, pg, &doc, &file, &by_id, ext, &name)
                     } else {
                         markdown_page(pg, &doc)
                     };
@@ -319,7 +321,7 @@ pub async fn run_export(state: &AppState, job_id: Uuid, actor: Uuid, input: &Val
                     }
                 }
                 if format == Format::Html {
-                    add(&mut zip, "index.html", html_index(&name, description.as_deref(), &pages, home).as_bytes(), true)?;
+                    add(&mut zip, "index.html", html_index(lang, &name, description.as_deref(), &pages, home).as_bytes(), true)?;
                     add(&mut zip, "style.css", STYLE.as_bytes(), true)?;
                 }
             }
@@ -612,7 +614,7 @@ fn markdown_page(pg: &Page, doc: &Node) -> String {
     out
 }
 
-fn html_page(pg: &Page, doc: &Node, file: &str, by_id: &HashMap<Uuid, &Page>, ext: &str, space_name: &str) -> String {
+fn html_page(lang: &str, pg: &Page, doc: &Node, file: &str, by_id: &HashMap<Uuid, &Page>, ext: &str, space_name: &str) -> String {
     let e = html::escape;
     let root = relative(file, "index.html");
     let css = relative(file, "style.css");
@@ -638,7 +640,7 @@ fn html_page(pg: &Page, doc: &Node, file: &str, by_id: &HashMap<Uuid, &Page>, ex
     } else {
         let items: String =
             kids.iter().map(|c| format!("<li><a href=\"{}\">{}</a></li>", e(&relative(file, &format!("{}.{ext}", c.path))), e(&c.row.title))).collect();
-        format!("<nav class=\"children\"><h2>Child pages</h2><ul>{items}</ul></nav>")
+        format!("<nav class=\"children\"><h2>{}</h2><ul>{items}</ul></nav>", e(&tr(lang, "Child pages", &[])))
     };
     let labels = if pg.labels.is_empty() {
         String::new()
@@ -662,13 +664,13 @@ fn html_page(pg: &Page, doc: &Node, file: &str, by_id: &HashMap<Uuid, &Page>, ex
             .collect();
         format!("<table class=\"properties\">{rows}</table>")
     };
-    let meta = format!(
-        "Last updated {}{}",
-        pg.row.updated_at.format("%Y-%m-%d"),
-        pg.row.updated_by_name.as_deref().map(|u| format!(" by {}", e(u))).unwrap_or_default()
-    );
+    let date = pg.row.updated_at.format("%Y-%m-%d").to_string();
+    let meta = e(&match pg.row.updated_by_name.as_deref() {
+        Some(name) => tr(lang, "Last updated {date} by {name}", &[("date", date.as_str()), ("name", name)]),
+        None => tr(lang, "Last updated {date}", &[("date", date.as_str())]),
+    });
     format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title} · {space}</title><link rel=\"stylesheet\" href=\"{css}\"></head><body><header><nav class=\"crumbs\">{crumbs}</nav></header><main class=\"{width}\"><h1>{title}</h1><p class=\"meta\">{meta}</p>{labels}{props}<article>{body}</article>{children}</main></body></html>",
+        "<!doctype html><html lang=\"{lang}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title} · {space}</title><link rel=\"stylesheet\" href=\"{css}\"></head><body><header><nav class=\"crumbs\">{crumbs}</nav></header><main class=\"{width}\"><h1>{title}</h1><p class=\"meta\">{meta}</p>{labels}{props}<article>{body}</article>{children}</main></body></html>",
         title = e(&pg.row.title),
         space = e(space_name),
         css = e(&css),
@@ -727,7 +729,7 @@ async fn restore_properties(state: &AppState, ws: Uuid, page: Uuid, props: &[Bac
     Ok(())
 }
 
-fn html_index(space_name: &str, description: Option<&str>, pages: &[Page], home: Option<Uuid>) -> String {
+fn html_index(lang: &str, space_name: &str, description: Option<&str>, pages: &[Page], home: Option<Uuid>) -> String {
     let e = html::escape;
     let ids: HashSet<Uuid> = pages.iter().map(|p| p.row.id).collect();
     let mut children: HashMap<Option<Uuid>, Vec<&Page>> = HashMap::new();
@@ -771,19 +773,23 @@ fn html_index(space_name: &str, description: Option<&str>, pages: &[Page], home:
                 )
             })
             .collect();
-        format!("<h2>Blog</h2><ul>{items}</ul>")
+        format!("<h2>{}</h2><ul>{items}</ul>", e(&tr(lang, "Blog", &[])))
     };
     let home_link = home
         .and_then(|h| pages.iter().find(|p| p.row.id == h))
-        .map(|p| format!("<p><a class=\"home\" href=\"{}\">Open the space home page →</a></p>", e(&relative("index.html", &format!("{}.html", p.path)))))
+        .map(|p| {
+            let href = e(&relative("index.html", &format!("{}.html", p.path)));
+            format!("<p><a class=\"home\" href=\"{href}\">{} →</a></p>", e(&tr(lang, "Open the space home page", &[])))
+        })
         .unwrap_or_default();
+    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
     format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{name}</title><link rel=\"stylesheet\" href=\"style.css\"></head><body><main><h1>{name}</h1>{desc}{home_link}<h2>Pages</h2><nav class=\"tree\">{tree}</nav>{blog_html}<p class=\"meta\">Exported from WikiCraft on {date} · {count} pages</p></main></body></html>",
+        "<!doctype html><html lang=\"{lang}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{name}</title><link rel=\"stylesheet\" href=\"style.css\"></head><body><main><h1>{name}</h1>{desc}{home_link}<h2>{pages_heading}</h2><nav class=\"tree\">{tree}</nav>{blog_html}<p class=\"meta\">{exported}</p></main></body></html>",
         name = e(space_name),
         desc = description.filter(|d| !d.trim().is_empty()).map(|d| format!("<p class=\"lead\">{}</p>", e(d))).unwrap_or_default(),
         tree = tree(None, &children, 0),
-        date = chrono::Utc::now().format("%Y-%m-%d"),
-        count = pages.len(),
+        pages_heading = e(&tr(lang, "Pages", &[])),
+        exported = e(&tr_n(lang, "Exported from WikiCraft on {date} · {count} pages", pages.len() as i64, &[("date", today.as_str())])),
     )
 }
 

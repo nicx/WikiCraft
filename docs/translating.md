@@ -49,5 +49,9 @@ The catalogs also hold texts from the server, which `extract` finds in `crates/s
   `ApiError::NotFound("page")` → `page not found`) are translated by the browser when it shows
   them. Messages built with `format!` stay English, and API clients always get English.
 
-Not translated yet: server messages built from pieces (`format!`), and texts inside exports
-(PDF/Word headings and footers).
+- **Exports** (PDF, Word, HTML) are written in the language of the person exporting (else the
+  workspace's default): footers, "Last updated" lines, the PDF contents and cover, the static
+  site's index. Dates there use the language's month names (`i18n::date`).
+
+Not translated yet: server messages built from pieces (`format!`), and the column headings of
+report tables in Word/PDF exports.

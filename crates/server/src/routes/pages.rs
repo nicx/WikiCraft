@@ -13,6 +13,7 @@ use crate::audit;
 use crate::auth::{CurrentUser, MaybeUser};
 use crate::authz::{Need, Perm, Principal, Role, require_page};
 use crate::error::{ApiError, ApiResult};
+use crate::i18n::tr;
 use crate::routes::spaces::{load_space, load_space_with_access};
 
 pub struct NewPage {
@@ -1627,10 +1628,11 @@ pub async fn export(State(state): State<AppState>, MaybeUser(user): MaybeUser, P
     };
     // included pages show their content, as far as this reader may see it
     crate::includes::expand(&state, &p, id, &mut doc).await;
+    let lang = crate::i18n::reader_language(&state, p.user_id(), ws).await;
     let safe_name: String = title.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
     if q.format.as_deref() == Some("pdf") {
         let opts = PdfExport { tree: q.tree.unwrap_or(false), toc: q.toc.unwrap_or(false), cover: q.cover.unwrap_or(false) };
-        let body = export_pdf(&state, &p, id, title, doc, opts).await?;
+        let body = export_pdf(&state, &p, lang, id, title, doc, opts).await?;
         return Ok((
             [(header::CONTENT_TYPE, "application/pdf".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{safe_name}.pdf\""))],
             body,
@@ -1638,7 +1640,7 @@ pub async fn export(State(state): State<AppState>, MaybeUser(user): MaybeUser, P
             .into_response());
     }
     if q.format.as_deref() == Some("docx") {
-        let body = export_docx(&state, &p, id, title, doc, q.tree.unwrap_or(false)).await?;
+        let body = export_docx(&state, &p, lang, id, title, doc, q.tree.unwrap_or(false)).await?;
         let mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
         return Ok(([(header::CONTENT_TYPE, mime.to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{safe_name}.docx\""))], body)
             .into_response());
@@ -1647,7 +1649,7 @@ pub async fn export(State(state): State<AppState>, MaybeUser(user): MaybeUser, P
         "html" => {
             let inner = html::render(&doc, &html::HtmlOptions { heading_ids: true });
             let page = format!(
-                "<!doctype html><html><head><meta charset=\"utf-8\"><title>{t}</title><style>body{{font-family:system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;line-height:1.6}}pre{{background:#f4f4f5;padding:1rem;overflow:auto}}table{{border-collapse:collapse}}td,th{{border:1px solid #ddd;padding:.4rem .6rem}}.callout{{border-left:4px solid #3b82f6;background:#eff6ff;padding:.6rem 1rem;margin:1rem 0}}.callout-warning{{border-color:#f59e0b;background:#fffbeb}}.callout-error{{border-color:#ef4444;background:#fef2f2}}.callout-success{{border-color:#22c55e;background:#f0fdf4}}</style></head><body><h1>{t}</h1>{inner}</body></html>",
+                "<!doctype html><html lang=\"{lang}\"><head><meta charset=\"utf-8\"><title>{t}</title><style>body{{font-family:system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;line-height:1.6}}pre{{background:#f4f4f5;padding:1rem;overflow:auto}}table{{border-collapse:collapse}}td,th{{border:1px solid #ddd;padding:.4rem .6rem}}.callout{{border-left:4px solid #3b82f6;background:#eff6ff;padding:.6rem 1rem;margin:1rem 0}}.callout-warning{{border-color:#f59e0b;background:#fffbeb}}.callout-error{{border-color:#ef4444;background:#fef2f2}}.callout-success{{border-color:#22c55e;background:#f0fdf4}}</style></head><body><h1>{t}</h1>{inner}</body></html>",
                 t = html::escape(&title)
             );
             (page, "text/html; charset=utf-8", "html")
@@ -1673,7 +1675,7 @@ static DOCX_EXPORTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(
 /// report macros evaluated per export (a page tree shares the budget)
 const DOCX_MACRO_BUDGET: usize = 40;
 
-async fn docx_page(state: &AppState, p: &Principal, id: Uuid, title: String, doc: Node, macro_budget: &mut usize) -> ApiResult<DocxPage> {
+async fn docx_page(state: &AppState, p: &Principal, lang: &str, id: Uuid, title: String, doc: Node, macro_budget: &mut usize) -> ApiResult<DocxPage> {
     let (space, space_key, updated_at, updated_by): (String, String, chrono::DateTime<chrono::Utc>, Option<String>) = sqlx::query_as(
         "SELECT s.name, s.key, p.updated_at, u.name FROM pages p JOIN spaces s ON s.id = p.space_id LEFT JOIN users u ON u.id = p.updated_by WHERE p.id = $1",
     )
@@ -1715,16 +1717,20 @@ async fn docx_page(state: &AppState, p: &Principal, id: Uuid, title: String, doc
         };
         macros.push(snap);
     }
-    let by = updated_by.map(|n| format!(" by {n}")).unwrap_or_default();
-    let subtitle = format!("{space} \u{00B7} Last updated {}{by}", updated_at.format("%-d %b %Y"));
+    let date = crate::i18n::date(lang, updated_at.date_naive(), false);
+    let updated = match updated_by {
+        Some(name) => tr(lang, "Last updated {date} by {name}", &[("date", date.as_str()), ("name", name.as_str())]),
+        None => tr(lang, "Last updated {date}", &[("date", date.as_str())]),
+    };
+    let subtitle = format!("{space} \u{00B7} {updated}");
     Ok(DocxPage { id, title, subtitle, doc, children, macros })
 }
 
 /// The page, or with `tree` the page and every descendant the reader can see (depth first,
 /// at most 200 pages), as one Word document.
-async fn export_docx(state: &AppState, p: &Principal, id: Uuid, title: String, doc: Node, tree: bool) -> ApiResult<Vec<u8>> {
+async fn export_docx(state: &AppState, p: &Principal, lang: &str, id: Uuid, title: String, doc: Node, tree: bool) -> ApiResult<Vec<u8>> {
     let _slot = DOCX_EXPORTS.acquire().await.map_err(|e| ApiError::Internal(e.into()))?;
-    let (pages, images) = export_pages(state, p, id, title, doc, tree).await?;
+    let (pages, images) = export_pages(state, p, lang, id, title, doc, tree).await?;
     let base = state.config.base_url.trim_end_matches('/').to_string();
     let bytes = tokio::task::spawn_blocking(move || crate::docx::render_many(&export_inputs(&pages, &images, &base)))
         .await
@@ -1740,19 +1746,19 @@ struct PdfExport {
 }
 
 /// PDF of a page (or its tree), typeset with Typst; at most two at a time.
-async fn export_pdf(state: &AppState, p: &Principal, id: Uuid, title: String, doc: Node, opts: PdfExport) -> ApiResult<Vec<u8>> {
+async fn export_pdf(state: &AppState, p: &Principal, lang: &str, id: Uuid, title: String, doc: Node, opts: PdfExport) -> ApiResult<Vec<u8>> {
     let _slot = DOCX_EXPORTS.acquire().await.map_err(|e| ApiError::Internal(e.into()))?;
     let space: String =
         sqlx::query_scalar("SELECT s.name FROM pages p JOIN spaces s ON s.id = p.space_id WHERE p.id = $1").bind(id).fetch_one(&state.db).await?;
-    let (pages, images) = export_pages(state, p, id, title, doc, opts.tree).await?;
+    let (pages, images) = export_pages(state, p, lang, id, title, doc, opts.tree).await?;
     let base = state.config.base_url.trim_end_matches('/').to_string();
     let date = chrono::Utc::now().date_naive();
-    let shown = date.format("%-d %b %Y");
+    let shown = crate::i18n::date(lang, date, false);
     let footer = match &p.user {
-        Some(u) => format!("Exported by {} on {shown}", u.name),
-        None => format!("Exported on {shown}"),
+        Some(u) => tr(lang, "Exported by {name} on {date}", &[("name", u.name.as_str()), ("date", shown.as_str())]),
+        None => tr(lang, "Exported on {date}", &[("date", shown.as_str())]),
     };
-    let pdf_opts = crate::pdf::PdfOptions { toc: opts.toc, cover: opts.cover, header: space, footer, date, lang: "en".into() };
+    let pdf_opts = crate::pdf::PdfOptions { toc: opts.toc, cover: opts.cover, header: space, footer, date, lang: lang.into() };
     let font_dirs = crate::pdf::font_dirs(&state.config.data_dir);
     let bytes = tokio::task::spawn_blocking(move || crate::pdf::render(&export_inputs(&pages, &images, &base), &pdf_opts, &font_dirs))
         .await
@@ -1779,12 +1785,20 @@ fn export_inputs<'a>(pages: &'a [DocxPage], images: &'a crate::docx::Images, bas
 
 /// The pages of a Word or PDF export (the page, and with `tree` its descendants the reader can
 /// see, at most 200) with their report macros evaluated, and the images they show.
-async fn export_pages(state: &AppState, p: &Principal, id: Uuid, title: String, doc: Node, tree: bool) -> ApiResult<(Vec<DocxPage>, crate::docx::Images)> {
+async fn export_pages(
+    state: &AppState,
+    p: &Principal,
+    lang: &str,
+    id: Uuid,
+    title: String,
+    doc: Node,
+    tree: bool,
+) -> ApiResult<(Vec<DocxPage>, crate::docx::Images)> {
     if tree && p.user.is_none() {
         return Err(ApiError::Unauthorized);
     }
     let mut budget = DOCX_MACRO_BUDGET;
-    let mut pages = vec![docx_page(state, p, id, title, doc, &mut budget).await?];
+    let mut pages = vec![docx_page(state, p, lang, id, title, doc, &mut budget).await?];
     if tree {
         let rows: Vec<(Uuid, String, Value)> = sqlx::query_as(
             "WITH RECURSIVE t AS (
@@ -1809,7 +1823,7 @@ async fn export_pages(state: &AppState, p: &Principal, id: Uuid, title: String, 
                 None => Node::from_json(&content).unwrap_or_else(|_| Node::empty_doc()),
             };
             crate::includes::expand(state, p, cid, &mut cdoc).await;
-            pages.push(docx_page(state, p, cid, ctitle, cdoc, &mut budget).await?);
+            pages.push(docx_page(state, p, lang, cid, ctitle, cdoc, &mut budget).await?);
         }
     }
     // one image map for all pages (each image checked against the reader)

@@ -87,6 +87,43 @@ pub fn tr_n(lang: &str, key: &str, count: i64, vars: &[(&str, &str)]) -> String 
     fill(msg, &all)
 }
 
+/// A date as people write it in `lang`: `7 Dec 2026`, `7. Dez. 2026`, `7 déc. 2026`, or with
+/// `long` the month in full (`7 December 2026`).
+pub fn date(lang: &str, d: chrono::NaiveDate, long: bool) -> String {
+    use chrono::Datelike;
+    const MONTHS: [(&str, [&str; 12], [&str; 12]); 3] = [
+        (
+            "en",
+            ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+            ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+        ),
+        (
+            "de",
+            ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."],
+            ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
+        ),
+        (
+            "fr",
+            ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."],
+            ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
+        ),
+    ];
+    let (_, short, full) = MONTHS.iter().find(|(code, _, _)| *code == lang).unwrap_or(&MONTHS[0]);
+    let month = if long { full } else { short }[d.month0() as usize];
+    match lang {
+        "de" => format!("{}. {month} {}", d.day(), d.year()),
+        _ => format!("{} {month} {}", d.day(), d.year()),
+    }
+}
+
+/// The language of an export or another text for `user` (signed out: the workspace's).
+pub async fn reader_language(state: &AppState, user: Option<Uuid>, workspace: Uuid) -> &'static str {
+    match user {
+        Some(u) => user_language(state, u).await,
+        None => workspace_language(state, workspace).await,
+    }
+}
+
 /// The language a workspace writes in to people without their own (its default language).
 pub async fn workspace_language(state: &AppState, workspace: Uuid) -> &'static str {
     let lang: Option<String> = sqlx::query_scalar("SELECT NULLIF(settings->>'defaultLanguage', '') FROM workspaces WHERE id = $1")
@@ -132,6 +169,15 @@ mod tests {
         assert_eq!(tr_n("de", "The invitation is valid for {count} days.", 7, &[]), "Die Einladung ist 7 Tage gültig.");
         assert_eq!(plural("fr", 0), "one");
         assert_eq!(plural("fr", 2_000_000), "many");
+    }
+
+    #[test]
+    fn dates() {
+        let d = chrono::NaiveDate::from_ymd_opt(2026, 12, 7).unwrap();
+        assert_eq!(date("en", d, false), "7 Dec 2026");
+        assert_eq!(date("de", d, true), "7. Dezember 2026");
+        assert_eq!(date("fr", d, false), "7 déc. 2026");
+        assert_eq!(date("xx", d, true), "7 December 2026");
     }
 
     #[test]

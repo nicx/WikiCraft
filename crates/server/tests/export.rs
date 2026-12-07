@@ -687,3 +687,38 @@ async fn exports_show_included_pages_the_reader_may_open() {
     let r = member.get(app.url(&format!("/pages/{shared}/export?format=md"))).send().await.unwrap();
     assert!(!r.text().await.unwrap().contains("Hidden prices."));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn exports_speak_the_readers_language() {
+    let app = common::spawn().await;
+    let owner = app.setup().await;
+    let (_, sp) = app.post(&owner, "/spaces", json!({"key": "LNG", "name": "Sprachen"})).await;
+    let home = sp["homePageId"].as_str().unwrap().to_string();
+    let (_, pg) = app.post(&owner, "/pages", json!({"spaceKey": "LNG", "parentId": home, "title": "Bericht", "markdown": "Text"})).await;
+    let pg = pg["id"].as_str().unwrap().to_string();
+
+    // English by default
+    let r = owner.get(app.url(&format!("/pages/{pg}/export?format=docx"))).send().await.unwrap();
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(r.bytes().await.unwrap().to_vec())).unwrap();
+    assert!(entry(&mut z, "word/document.xml").contains("Last updated"));
+
+    // the reader's own language: Word subtitle, static HTML pages and index
+    assert_eq!(app.put(&owner, "/me/profile", json!({"language": "de"})).await.0, 200);
+    let r = owner.get(app.url(&format!("/pages/{pg}/export?format=docx"))).send().await.unwrap();
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(r.bytes().await.unwrap().to_vec())).unwrap();
+    let xml = entry(&mut z, "word/document.xml");
+    assert!(xml.contains("Zuletzt aktualisiert am") && !xml.contains("Last updated"), "{xml}");
+    let r = owner.get(app.url(&format!("/pages/{pg}/export?format=html"))).send().await.unwrap();
+    assert!(r.text().await.unwrap().starts_with("<!doctype html><html lang=\"de\">"));
+
+    let mut z = export(&app, &owner, "LNG", "html").await;
+    let index = entry(&mut z, "index.html");
+    assert!(index.contains("<html lang=\"de\">") && index.contains("aus WikiCraft exportiert · 2 Seiten"), "{index}");
+    let page = names(&z).into_iter().find(|n| n.ends_with("Bericht.html")).expect("page file");
+    assert!(entry(&mut z, &page).contains("Zuletzt aktualisiert am"));
+
+    // PDF: renders (its text is compressed; the strings come from the same catalog)
+    let r = owner.get(app.url(&format!("/pages/{pg}/export?format=pdf&toc=true&cover=true"))).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert!(r.bytes().await.unwrap().starts_with(b"%PDF"));
+}

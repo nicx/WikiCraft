@@ -162,8 +162,8 @@ fn source(inputs: &[DocxInput], opts: &PdfOptions, files: &mut HashMap<String, V
         footer = t(&opts.footer),
     );
     if opts.cover {
-        let date = opts.date.format("%-d %B %Y").to_string();
-        let pages_line = if tree { format!("{} pages", inputs.len()) } else { String::new() };
+        let date = crate::i18n::date(&opts.lang, opts.date, true);
+        let pages_line = if tree { crate::i18n::tr_n(&opts.lang, "{count} pages", inputs.len() as i64, &[]) } else { String::new() };
         let _ = write!(
             src,
             "#page(header: none, footer: none)[#v(30%)\n#text(size: 10pt, fill: {m})[{header}]\n\n#text(size: 28pt, weight: \"bold\", fill: rgb(\"#0F172A\"))[{title}]\n\n#v(8pt)\n#text(size: 10pt, fill: {m})[{footer} #linebreak() {date} #linebreak() {pages}]\n]\n",
@@ -177,7 +177,7 @@ fn source(inputs: &[DocxInput], opts: &PdfOptions, files: &mut HashMap<String, V
     }
     if opts.toc {
         let depth = if tree { 3 } else { 4 };
-        let _ = writeln!(src, "#outline(title: {}, depth: {depth})\n#pagebreak()", lit("Contents"));
+        let _ = writeln!(src, "#outline(title: {}, depth: {depth})\n#pagebreak()", lit(&crate::i18n::tr(&opts.lang, "Contents", &[])));
     }
     for (section, input) in inputs.iter().enumerate() {
         let headings = text::headings(input.doc);
