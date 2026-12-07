@@ -9,6 +9,7 @@ import { WebsocketProvider } from 'y-websocket'
 import { api, userColor, type Attachment, type Page, type User } from '../api'
 import DrawingCanvas, { drawingIsDark } from '../editor/DrawingCanvas'
 import { t } from '../i18n'
+import WhiteboardTimer from './WhiteboardTimer'
 
 const ELEMENT = 'element:'
 const FILE = 'file:'
@@ -329,10 +330,11 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
 
   return (
     <section aria-label={t('Whiteboard')}>
-      {(editing || !connected || error) && <div className="whiteboard-actions">
+      <div className="whiteboard-actions">
         {editing && <button type="button" className="btn" disabled={!ready} onClick={addStickyNote}><StickyNote size={16} />{' '}{t('Add sticky note')}</button>}
+        <WhiteboardTimer key={page.id} pageId={page.id} editing={editing} />
         {(!connected || error) && <span role="status">{error ?? (ready ? t('Reconnecting…') : t('Connecting…'))}</span>}
-      </div>}
+      </div>
       <div className="whiteboard-canvas" onPointerLeave={() => clearPointer.current()}>
         <DrawingCanvas excalidrawAPI={setCanvas} theme={drawingIsDark() ? 'dark' : 'light'} viewModeEnabled={!editing || !ready}
           onChange={() => change.current()} onPointerUpdate={(event) => pointer.current?.(event)} validateEmbeddable={false} />

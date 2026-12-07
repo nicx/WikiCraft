@@ -37,6 +37,7 @@ schemas = {
     "Restriction": obj({"kind": {"enum": ["view", "edit"]}, "subjectType": {"enum": ["user", "group"]}, "subjectId": uuid}),
     "Group": obj({"id": uuid, "name": txt, "memberCount": num}),
     "Notification": obj({"id": uuid, "kind": txt, "pageId": uuid, "pageTitle": txt, "actorName": txt, "data": anyobj, "createdAt": dt, "readAt": {"type": ["string", "null"], "format": "date-time"}}),
+    "WhiteboardTimer": obj({"revision": num, "remainingMs": num, "status": {"enum": ["idle", "running", "paused", "finished"]}}, ["revision", "remainingMs", "status"]),
 }
 
 def body(schema, ctype="application/json"):
@@ -158,6 +159,13 @@ op("/pages/{id}/copy", "post", "Pages", "Copy a page (optionally with sub-pages)
 op("/pages/{id}/publish", "post", "Pages", "Publish your unpublished draft: everyone who can see its place in the space sees it", res=NO)
 op("/pages/{id}/publish-schedule", "put", "Pages", "Publish your draft automatically at a time (up to a year ahead); it publishes only if you can still edit it then", req=body(obj({"at": dt}, ["at"])), res=resp(obj({"publishAt": dt})))
 op("/pages/{id}/publish-schedule", "delete", "Pages", "Cancel the scheduled publishing of your draft", res=NO)
+op("/pages/{id}/timer", "get", "Pages", "Read the shared countdown on a whiteboard", res=resp(S("WhiteboardTimer")), public=True)
+op("/pages/{id}/timer", "post", "Pages", "Control the shared countdown on a whiteboard (editors)",
+   req=body({"oneOf": [
+       obj({"revision": num, "action": {"const": "start"}, "seconds": {"type": "integer", "minimum": 1, "maximum": 7200}}, ["revision", "action", "seconds"]),
+       obj({"revision": num, "action": {"enum": ["pause", "resume", "extend", "reset"]}}, ["revision", "action"]),
+   ]}), res={**resp(S("WhiteboardTimer")), **resp(S("Error"), "409", "The timer changed or does not accept this action")},
+   desc="Use the latest revision. Extend adds one minute, up to two hours remaining. Reset clears the timer.")
 op("/me/drafts", "get", "Account", "My unpublished drafts", res=resp(arr(obj({"id": uuid, "title": txt, "spaceKey": txt, "spaceName": txt, "updatedAt": dt}))))
 op("/pages/{id}/backlinks", "get", "Pages", "Pages that link to this page (links, included pages, page-link properties), among the pages the caller may see", res=resp(obj({"pages": arr(obj({"id": uuid, "title": txt, "icon": {"type": ["string", "null"]}, "kind": txt, "spaceKey": txt, "spaceName": txt, "via": {"enum": ["link", "include", "property"]}}))})), public=True)
 op("/pages/{id}/viewers", "get", "Pages", "Who viewed the page and when (editors; only when an admin turned on the viewer list)", res=resp(arr(obj({"userId": uuid, "name": txt, "lastViewed": {"type": "string", "format": "date"}, "views": num}))))

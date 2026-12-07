@@ -334,6 +334,45 @@ test('sticky notes stay bound to their text and sync to another editor', async (
   await ctx.close()
 })
 
+test('the whiteboard timer follows the workshop across sessions and reconnects', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState })
+  const owner = await ctx.newPage()
+  const create = (path: string, data: object) => owner.request.post(`/api${path}`, { headers: { 'x-wikicraft': '1' }, data })
+  expect((await create('/spaces', { key: 'WORKSHOP', name: 'Workshop', defaultRole: 'viewer' })).status()).toBe(201)
+  const board = await create('/pages', { spaceKey: 'WORKSHOP', title: 'Timed retro', kind: 'whiteboard' })
+  expect(board.status()).toBe(201)
+  const path = `/pages/${(await board.json()).id}`
+  const ana = await login(browser, { email: 'ana-board@e2e.test', password: 'whiteboard-pass-123' })
+  const ben = await login(browser, { email: 'ben-board@e2e.test', password: 'whiteboard-pass-123' })
+  await Promise.all([owner.goto(path), ana.goto(path)])
+  await expect(ana.getByRole('region', { name: 'Whiteboard' })).toBeVisible()
+  await owner.getByRole('spinbutton', { name: 'Duration (minutes)' }).fill('2')
+  await owner.getByRole('button', { name: 'Start timer' }).click()
+  const remaining = (page: Page) => page.getByRole('timer', { name: 'Time remaining' })
+  await expect(remaining(ana)).toBeVisible()
+  await expect(ana.getByRole('button', { name: 'Pause timer' })).toHaveCount(0)
+
+  await ben.goto(path)
+  await expect(remaining(ben)).toHaveText(/^(?:2:00|1:\d\d)$/)
+  await ana.context().setOffline(true)
+  await owner.getByRole('button', { name: 'Pause timer' }).click()
+  await expect(ben.getByText('Timer paused')).toBeVisible()
+  const paused = await remaining(ben).innerText()
+  await owner.getByRole('button', { name: 'Add 1 minute' }).click()
+  const [min, sec] = paused.split(':')
+  const extended = `${Number(min) + 1}:${sec}`
+  await expect(remaining(ben)).toHaveText(extended)
+  await ana.context().setOffline(false)
+  await expect(ana.getByText('Timer paused')).toBeVisible()
+  await expect(remaining(ana)).toHaveText(extended)
+
+  await owner.getByRole('button', { name: 'Resume timer' }).click()
+  await expect(ana.getByText('Timer paused')).toHaveCount(0)
+  await owner.getByRole('button', { name: 'Reset timer' }).click()
+  await expect(remaining(ben)).toHaveCount(0)
+  await Promise.all([ctx.close(), ana.context().close(), ben.context().close()])
+})
+
 test('pages and whiteboards follow the workspace opening mode and profile override', async ({ browser }) => {
   const ctx = await browser.newContext({ storageState: ownerState })
   const page = await ctx.newPage()

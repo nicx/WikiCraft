@@ -36,6 +36,7 @@ pub mod uploads;
 pub mod users;
 pub mod verification;
 pub mod webhooks;
+pub mod whiteboard_timer;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -157,6 +158,7 @@ pub fn router(state: AppState) -> Router {
         .route("/templates/{id}/preview", get(templates::preview))
         .route("/pages/{id}/export", get(pages::export))
         .route("/pages/{id}/collab", get(crate::collab::ws_handler))
+        .route("/pages/{id}/timer", get(whiteboard_timer::get).post(whiteboard_timer::command))
         // comments
         .route("/pages/{id}/comments", get(comments::list).post(comments::create))
         .route("/comments/{id}", axum::routing::patch(comments::update).delete(comments::delete))

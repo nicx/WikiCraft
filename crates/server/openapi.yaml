@@ -467,6 +467,21 @@ components:
           - string
           - 'null'
           format: date-time
+    WhiteboardTimer:
+      type: object
+      properties:
+        revision: *id005
+        remainingMs: *id005
+        status:
+          enum:
+          - idle
+          - running
+          - paused
+          - finished
+      required:
+      - revision
+      - remainingMs
+      - status
 paths:
   /setup:
     get:
@@ -2993,6 +3008,94 @@ paths:
         schema: *id001
       responses:
         '204': *id008
+        4XX:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /pages/{id}/timer:
+    get:
+      tags:
+      - Pages
+      summary: Read the shared countdown on a whiteboard
+      operationId: get_pages_id_timer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhiteboardTimer'
+        4XX:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - {}
+      - session: []
+      - token: []
+    post:
+      tags:
+      - Pages
+      summary: Control the shared countdown on a whiteboard (editors)
+      operationId: post_pages_id_timer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - type: object
+                properties:
+                  revision: *id005
+                  action:
+                    const: start
+                  seconds:
+                    type: integer
+                    minimum: 1
+                    maximum: 7200
+                required:
+                - revision
+                - action
+                - seconds
+              - type: object
+                properties:
+                  revision: *id005
+                  action:
+                    enum:
+                    - pause
+                    - resume
+                    - extend
+                    - reset
+                required:
+                - revision
+                - action
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhiteboardTimer'
+        '409':
+          description: The timer changed or does not accept this action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         4XX:
           description: Error
           content:
