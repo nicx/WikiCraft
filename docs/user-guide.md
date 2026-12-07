@@ -84,8 +84,9 @@ change it. Diagrams imported from Confluence's draw.io app stay editable.
 **Retrospective board**. A retrospective board starts with three color-coded areas with English
 headings: what went well, what could be improved, and action items. The areas are locked so they
 don’t move while you add notes; right-click the canvas and choose **Unlock all** to change them.
-For a blank board in one click, use the whiteboard button next to **+** in the page tree. The board opens straight onto its Excalidraw canvas. If you can
-edit the page, it opens ready for drawing unless the workspace or your profile selects reading
+For a blank board, choose **+ → Whiteboard** at the top of the page tree or beside the page that
+should be its parent. The board opens straight onto its Excalidraw canvas. If you can edit the
+page, it opens ready for drawing unless the workspace or your profile selects reading
 mode. You can pan and zoom in reading mode and click **Edit** to start drawing. In editing mode,
 click **Add sticky note** above the canvas to insert a colored note. Double-click the note to
 change its text; moving, duplicating or deleting the note also moves, duplicates or deletes its
