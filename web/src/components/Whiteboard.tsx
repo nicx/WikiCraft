@@ -156,9 +156,17 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
             appState: { exportBackground: true, exportWithDarkMode: false, viewBackgroundColor: '#ffffff' },
             maxWidthOrHeight,
           })
-          let png = await renderPreview(640)
-          if (png.size > 180_000) png = await renderPreview(200)
-          if (png.size > 180_000) return
+          // busy boards (photos, many colours) compress badly: shrink in steps rather than
+          // dropping straight to a thumbnail that is too small for exports
+          let png: Blob | null = null
+          for (const size of [640, 480, 360, 240]) {
+            const candidate = await renderPreview(size)
+            if (candidate.size <= 180_000) {
+              png = candidate
+              break
+            }
+          }
+          if (!png) return
           const url = await readDataUrl(png)
           if (abort.signal.aborted || board !== current || current.getAttribute('previewStamp') === stamp) return
           if (readElements(current).map(elementKey).sort().join(',') !== stamp) return
