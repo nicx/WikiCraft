@@ -69,6 +69,9 @@ jump to where they are.
   tables, images and *Insert* (the same menu as `/`); hide it with the button on its right if you
   prefer a clean page, and bring it back with the button that stays in its place.
 - Select text for the formatting bar: bold, italic, code, highlight, links, or a comment.
+- **Links while editing**: a click puts the cursor into the link and shows its address with
+  buttons to *open*, *edit* or *remove* it; Ctrl/Cmd+click opens it directly. An address typed
+  without `https://` (e.g. `example.com`) gets it added.
 - Paste Markdown, a table from a spreadsheet or an image: it becomes formatted content.
 - The handle left of a block moves the block; the link icon next to it copies a **link to that
   block**. Opening such a link scrolls to the block and highlights it.

@@ -117,6 +117,47 @@ test('owner creates a space and a page with rich content', async ({ browser }) =
   await ctx.close()
 })
 
+test('links can be opened, changed and removed while editing', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState })
+  await ctx.route('https://example.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Example</title>' }))
+  const page = await ctx.newPage()
+  await page.goto('/spaces/PRODUCT')
+  const id = await page.evaluate(async () => {
+    const r = await fetch('/api/pages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-wikicraft': '1' }, body: JSON.stringify({ spaceKey: 'PRODUCT', title: 'Useful links' }) })
+    return (await r.json()).id as string
+  })
+  await page.goto(`/pages/${id}`)
+  const editor = page.locator('.ProseMirror[contenteditable="true"]')
+  await expect(editor).toBeVisible({ timeout: 20_000 })
+  await editor.click()
+  await page.keyboard.type('Example site')
+  await page.keyboard.press('Shift+Home')
+  // an address typed without a scheme links to the other site, not to a path on the wiki
+  page.once('dialog', (d) => d.accept('example.com/docs'))
+  await page.locator('.floating-menu .bubble').getByRole('button', { name: 'Link', exact: true }).click()
+  const link = editor.locator('a', { hasText: 'Example site' })
+  await expect(link).toHaveAttribute('href', 'https://example.com/docs')
+
+  // a click puts the cursor into the link; its menu shows the address and opens it
+  await link.click()
+  const menu = page.locator('.link-menu')
+  await expect(menu).toBeVisible()
+  await expect(menu.locator('.link-menu-url')).toHaveText('https://example.com/docs')
+  const [opened] = await Promise.all([ctx.waitForEvent('page'), menu.getByRole('button', { name: 'Open link' }).click()])
+  await expect(opened).toHaveURL('https://example.com/docs')
+  await opened.close()
+
+  page.once('dialog', (d) => d.accept('https://example.com/other'))
+  await menu.getByRole('button', { name: 'Edit link' }).click()
+  await expect(link).toHaveAttribute('href', 'https://example.com/other')
+  await link.click()
+  await menu.getByRole('button', { name: 'Remove link' }).click()
+  await expect(editor.locator('a')).toHaveCount(0)
+  await expect(editor).toContainText('Example site')
+  await expect(menu).toBeHidden()
+  await ctx.close()
+})
+
 test('whiteboards open directly from Create and the page tree', async ({ browser }) => {
   const ctx = await browser.newContext({ storageState: ownerState })
   const page = await ctx.newPage()

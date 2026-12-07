@@ -22,6 +22,7 @@ import { contentExtensions } from './extensions'
 import { issueRef } from './nodes'
 import { EmoticonSuggest, PageLinkSuggest, SlashCommand, mentionSuggestion, slashItems } from './suggest'
 import { TableMenu } from './TableMenu'
+import { LinkMenu, withScheme } from './LinkMenu'
 import { FindBar, FindReplace, findKey } from './FindReplace'
 import { HeadingIds } from './HeadingIds'
 import { BLOCK_ID_ATTR, BlockIds, blockAt, blockHash, revealAnchor } from './BlockIds'
@@ -335,8 +336,12 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
     const a = target.closest('a') as HTMLAnchorElement | null
     if (!a || !a.getAttribute('href')) return
     const href = a.getAttribute('href')!
-    if (editor?.isEditable && !(e.metaKey || e.ctrlKey)) return // editing: Ctrl/Cmd+click follows links
+    if (editor?.isEditable && !(e.metaKey || e.ctrlKey)) return // editing: Ctrl/Cmd+click follows links (or the link menu)
     e.preventDefault()
+    openHref(href)
+  }
+
+  const openHref = (href: string) => {
     if (href.startsWith('/') && !href.startsWith('/api/')) navigate(href)
     else if (href.startsWith('#')) {
       if (editor && revealAnchor(editor.view, href)) history.replaceState(history.state, '', href)
@@ -349,8 +354,8 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
     const prev = editor.getAttributes('link').href as string | undefined
     const url = window.prompt(tr('Link URL'), prev ?? 'https://')
     if (url === null) return
-    if (url === '') editor.chain().focus().extendMarkRange('link').unsetLink().run()
-    else editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run()
+    if (url.trim() === '') editor.chain().focus().extendMarkRange('link').unsetLink().run()
+    else editor.chain().focus().extendMarkRange('link').setLink({ href: withScheme(url) }).run()
   }
 
   const addComment = () => {
@@ -409,6 +414,7 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
         </BubbleMenu>
       )}
       {editor && isEditable && <TableMenu editor={editor} />}
+      {editor && isEditable && <LinkMenu editor={editor} onOpen={openHref} onEdit={setLink} />}
       {/* drag blocks (and list items) to move them; click to select the block */}
       {editor && isEditable && (
         <DragHandle editor={editor} className="drag-handle" nested onNodeChange={({ node }) => setHandleNode(node)}>
