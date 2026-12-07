@@ -208,8 +208,10 @@ table.list tr:hover td { background: var(--bg-soft); }
 .tree-row .caret { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; flex: none; color: var(--text-faint); }
 .tree-row .caret:hover { background: var(--border); }
 .tree-row .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tree-row .actions { display: none; }
-.tree-row:hover .actions { display: flex; }
+.tree-row .actions { display: flex; }
+@media (hover: hover) {
+  .tree-row:not(:hover, :focus-within, :has(:popover-open)) .actions { position: absolute; inset-inline-end: 4px; opacity: 0; pointer-events: none; }
+}
 .tree-row.drop-inside { outline: 2px solid var(--accent); }
 .tree-row.drop-before::before, .tree-row.drop-after::after { content: ''; position: absolute; inset-inline-start: 8px; inset-inline-end: 8px; height: 2px; background: var(--accent); }
 .tree-row.drop-before::before { top: 0; }
@@ -408,6 +410,21 @@ button.menu-item { width: 100%; border: 0; background: none; font: inherit; colo
 .menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .menu-group { font-size: 11px; font-weight: 600; color: var(--text-faint); text-transform: uppercase; padding: 6px 8px 2px; }
 .dropdown { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 30; }
+.tree-create { display: inline-flex; }
+.tree-create-menu {
+  position: fixed; inset: auto; margin: 0;
+  left: clamp(8px, var(--create-left), calc(100% - 10rem - 8px));
+  top: clamp(8px, var(--create-top), calc(100% - 5rem - 8px));
+  width: min(10rem, calc(100vw - 16px)); min-width: 0;
+  color: var(--text); font-weight: 400; text-transform: none; letter-spacing: normal;
+}
+@supports (position-area: block-end span-inline-start) {
+  .tree-create-menu {
+    left: auto; top: auto;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
 
 /* modal */
 .modal-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / .35); display: flex; align-items: flex-start; justify-content: center; padding-top: 10vh; z-index: 100; }

@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { useMemo, useState, type Dispatch, type DragEvent, type SetStateAction } from 'react'
+import { useId, useMemo, useRef, useState, type Dispatch, type DragEvent, type SetStateAction } from 'react'
 import { LineIcon, parseSymbol } from '../icons'
 import { useNavigate } from 'react-router-dom'
 import { useCurrentPageId } from '../pagePath'
@@ -20,6 +20,56 @@ interface Props {
   space: Space
   open: Record<string, boolean>
   setOpen: Dispatch<SetStateAction<Record<string, boolean>>>
+}
+
+type CreateKind = 'page' | 'whiteboard'
+
+function TreeCreateMenu({ label, size, onCreate }: { label: string; size: number; onCreate: (kind: CreateKind) => void }) {
+  const id = useId()
+  const menu = useRef<HTMLSpanElement>(null)
+  const create = (kind: CreateKind) => {
+    menu.current?.hidePopover()
+    onCreate(kind)
+  }
+  return (
+    <span className="tree-create" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        className="icon-btn"
+        style={{ width: size, height: size }}
+        title={label}
+        aria-label={label}
+        popoverTarget={id}
+        onClick={(e) => {
+          // Fallback for browsers with popovers but no CSS anchor positioning.
+          const rect = e.currentTarget.getBoundingClientRect()
+          menu.current?.style.setProperty('--create-left', `${rect.right}px`)
+          menu.current?.style.setProperty('--create-top', `${rect.bottom}px`)
+        }}
+      >
+        <Plus size={size === 22 ? 13 : 14} />
+      </button>
+      <span
+        id={id}
+        ref={menu}
+        popover="auto"
+        className="menu tree-create-menu"
+        role="group"
+        aria-label={label}
+      >
+        <button
+          type="button"
+          className="menu-item"
+          // Let the browser focus this on popover open so Escape restores the trigger.
+          ref={(button) => { button?.setAttribute('autofocus', '') }}
+          onClick={() => create('page')}
+        >
+          <FileText size={15} /> {t('Page')}
+        </button>
+        <button type="button" className="menu-item" onClick={() => create('whiteboard')}><Presentation size={15} /> {t('Whiteboard')}</button>
+      </span>
+    </span>
+  )
 }
 
 export default function SpaceTree({ space, open, setOpen }: Props) {
@@ -58,7 +108,7 @@ export default function SpaceTree({ space, open, setOpen }: Props) {
     return e
   }, [open, active, parentOf])
 
-  const createChild = async (parentId: string | null, kind: 'page' | 'folder' | 'whiteboard' = 'page') => {
+  const createChild = async (parentId: string | null, kind: CreateKind | 'folder') => {
     try {
       const r = await api.post<{ id: string }>('/pages', { spaceKey: space.key, parentId, kind, title: kind === 'folder' ? t('New folder') : t('Untitled') })
       if (parentId) setOpen((o) => ({ ...o, [parentId]: true }))
@@ -145,29 +195,7 @@ export default function SpaceTree({ space, open, setOpen }: Props) {
             {n.restricted && <Lock size={12} className="faint" />}
             {canAdd && (
               <span className="actions">
-                <button
-                  className="icon-btn"
-                  style={{ width: 22, height: 22 }}
-                  title={t('Add child page')}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    createChild(n.id)
-                  }}
-                >
-                  <Plus size={13} />
-                </button>
-                <button
-                  className="icon-btn"
-                  style={{ width: 22, height: 22 }}
-                  title={t('Add child whiteboard')}
-                  aria-label={t('Add child whiteboard')}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    createChild(n.id, 'whiteboard')
-                  }}
-                >
-                  <Presentation size={13} />
-                </button>
+                <TreeCreateMenu label={t('Add child item')} size={22} onCreate={(kind) => createChild(n.id, kind)} />
               </span>
             )}
           </div>
@@ -184,12 +212,7 @@ export default function SpaceTree({ space, open, setOpen }: Props) {
             <button className="icon-btn" style={{ width: 24, height: 24 }} title={t('New folder at top level')} aria-label={t('New folder at top level')} onClick={() => createChild(null, 'folder')}>
               <FolderPlus size={14} />
             </button>
-            <button className="icon-btn" style={{ width: 24, height: 24 }} title={t('New page at top level')} aria-label={t('New page at top level')} onClick={() => createChild(null)}>
-              <Plus size={14} />
-            </button>
-            <button className="icon-btn" style={{ width: 24, height: 24 }} title={t('New whiteboard at top level')} aria-label={t('New whiteboard at top level')} onClick={() => createChild(null, 'whiteboard')}>
-              <Presentation size={14} />
-            </button>
+            <TreeCreateMenu label={t('Add item at top level')} size={24} onCreate={(kind) => createChild(null, kind)} />
           </>
         )}
       </div>
