@@ -1469,7 +1469,7 @@
  "Result": "Ergebnis",
  "Resume": "Fortsetzen",
  "Retrieval (AI)": "Retrieval (KI)",
- "Retrospective": "Retro",
+ "Retrospective board": "Retrospektiven-Whiteboard",
  "Retry": "Erneut versuchen",
  "retrying {date} · {lastError}": "neuer Versuch {date} · {lastError}",
  "Retrying continues this import: what it already brought in is updated, not duplicated.": "Ein erneuter Versuch setzt diesen Import fort: Bereits Importiertes wird aktualisiert, nicht dupliziert.",

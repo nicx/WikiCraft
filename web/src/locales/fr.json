@@ -1492,7 +1492,7 @@
  "Result": "Résultat",
  "Resume": "Reprendre",
  "Retrieval (AI)": "Recherche de passages (IA)",
- "Retrospective": "Rétrospective",
+ "Retrospective board": "Tableau blanc de rétrospective",
  "Retry": "Réessayer",
  "retrying {date} · {lastError}": "nouvel essai le {date} · {lastError}",
  "Retrying continues this import: what it already brought in is updated, not duplicated.": "Réessayer poursuit cet import : ce qui a déjà été importé est mis à jour, pas dupliqué.",

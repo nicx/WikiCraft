@@ -213,7 +213,7 @@ test('a retrospective starts with its own editable whiteboard scene', async ({ b
   const first = await createRetro('Workshop retro one')
   const original = await elements(first)
   expect(original.filter((e) => e.type === 'rectangle')).toHaveLength(3)
-  expect(original.filter((e) => e.type === 'text').map((e) => e.text)).toEqual(['Retrospective', 'What went well?', 'What didn’t go well?', 'What will we do next?'])
+  expect(original.filter((e) => e.type === 'text').map((e) => e.text)).toEqual(['Retrospective', 'What went well?', 'What could be improved?', 'Action items'])
   await page.reload()
   await drawBoardShape(page, 'ellipse', 210, 290)
   await expect.poll(async () => (await elements(first)).filter((e) => e.type === 'ellipse')).toHaveLength(1)

@@ -130,7 +130,7 @@ export default function TemplatePicker({ spaceKey, parentId, onClose }: { spaceK
       }>
         <div className="grid-cards">
           {card('blank-whiteboard', <Presentation size={22} />, tr('Blank whiteboard'), tr('Start from scratch'), () => create(undefined, undefined, 'blank'))}
-          {card('retro', <Presentation size={22} />, tr('Retrospective'), tr('Reflect on what worked, what didn’t, and what to do next.'), () => create(undefined, undefined, 'retro'))}
+          {card('retro', <Presentation size={22} />, tr('Retrospective board'), tr('Reflect on what worked, what didn’t, and what to do next.'), () => create(undefined, undefined, 'retro'))}
         </div>
       </Modal>
     )
