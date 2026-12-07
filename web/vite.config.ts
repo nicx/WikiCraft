@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { fixYTiptap } from './scripts/fix-y-tiptap'
+import { fixYTiptap } from './scripts/fix-y-tiptap.ts'
 
 const backend = process.env.WIKICRAFT_BACKEND ?? 'http://127.0.0.1:8787'
 

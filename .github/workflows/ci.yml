@@ -54,6 +54,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - name: Translations (messages.json up to date, German and French complete)
+        run: node scripts/i18n.mjs extract && git diff --exit-code src/locales/messages.json && node scripts/i18n.mjs check de fr
       - run: npm run build
 
   e2e:

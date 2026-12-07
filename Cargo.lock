@@ -7841,7 +7841,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
- "tracing",
  "wikicraft-doc-model",
  "zip 9.5.0",
  "zstd",

@@ -1,7 +1,7 @@
 [package]
 name = "wikicraft-confluence"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
@@ -14,7 +14,6 @@ quick-xml = "0.42.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
-tracing = "0.1.44"
 wikicraft-doc-model = { version = "0.1.0", path = "../doc-model" }
 zip = "9.5.0"
 # already built for zip (same features): Cloud site backups store page bodies zstd-compressed
