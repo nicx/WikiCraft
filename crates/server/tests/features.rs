@@ -88,6 +88,28 @@ async fn whiteboard_is_one_versioned_drawing_with_page_permissions() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn whiteboard_text_is_searchable() {
+    let app = spawn().await;
+    let owner = app.setup().await;
+    app.post(&owner, "/spaces", json!({"key": "BOARD", "name": "Boards"})).await;
+    let (_, board) = app.post(&owner, "/pages", json!({"spaceKey": "BOARD", "kind": "whiteboard", "title": "Retro"})).await;
+    let note = json!({"id": "note", "type": "text", "text": "quokka roadmap", "versionNonce": 1});
+    let erased = json!({"id": "gone", "type": "text", "text": "pangolin", "versionNonce": 2, "isDeleted": true});
+    let scene = json!({"type": "excalidraw", "version": 2, "elements": [note, erased], "files": {}});
+    let content = json!({"type": "doc", "content": [{"type": "drawing", "attrs": {"scene": scene.to_string()}}]});
+    assert_eq!(app.put(&owner, &format!("/pages/{}/content", board["id"].as_str().unwrap()), json!({"content": content})).await.0, 200);
+    let hits = app
+        .eventually(|| async {
+            let (_, h) = app.get(&owner, "/search?q=quokka").await;
+            (!h.as_array()?.is_empty()).then_some(h)
+        })
+        .await;
+    assert_eq!(hits[0]["pageId"], board["id"]);
+    let (_, h) = app.get(&owner, "/search?q=pangolin").await;
+    assert!(h.as_array().unwrap().is_empty(), "erased text is not indexed: {h}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn templates_create_pages() {
     let app = spawn().await;
     let c = app.setup().await;

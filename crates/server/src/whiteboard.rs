@@ -59,6 +59,35 @@ pub fn write(doc: &yrs::Doc, pm: &Node) {
     ydoc::write_pm(doc, &Node::doc(vec![node]));
 }
 
+/// Drops the deletion markers of erased elements (editors keep only `{id, type, version,
+/// isDeleted}` for them). Run when a room loads, i.e. after every editor has left: their undo
+/// history went with them, so nothing can bring the element back, and the removed attributes
+/// are garbage-collected instead of growing the stored state with every shape ever drawn.
+/// Returns the update when something was removed.
+pub fn compact(doc: &yrs::Doc) -> Option<Vec<u8>> {
+    use yrs::types::xml::{Xml, XmlFragment, XmlOut};
+    use yrs::{Out, ReadTxn, Transact};
+
+    let frag = doc.get_or_insert_xml_fragment(ydoc::FIELD);
+    let mut txn = doc.transact_mut();
+    let before = txn.state_vector();
+    let Some(XmlOut::Element(board)) = frag.get(&txn, 0) else { return None };
+    let erased: Vec<String> = board
+        .attributes(&txn)
+        .filter(|(key, value)| {
+            key.starts_with(ELEMENT) && matches!(value, Out::Any(yrs::Any::String(s)) if serde_json::from_str::<Value>(s).is_ok_and(|v| v["isDeleted"] == true))
+        })
+        .map(|(key, _)| key.to_string())
+        .collect();
+    if erased.is_empty() {
+        return None;
+    }
+    for key in &erased {
+        board.remove_attribute(&mut txn, key);
+    }
+    Some(txn.encode_state_as_update_v1(&before))
+}
+
 pub fn snapshot(doc: &yrs::Doc) -> Node {
     let pm = ydoc::doc_to_pm(doc);
     let mut node = drawing(&pm);
@@ -88,4 +117,45 @@ pub fn snapshot(doc: &yrs::Doc) -> Node {
         }
     }
     Node::doc(vec![node])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yrs::Transact;
+    use yrs::types::xml::{Xml, XmlFragment, XmlOut};
+
+    fn attribute_keys(doc: &yrs::Doc) -> Vec<String> {
+        let frag = doc.get_or_insert_xml_fragment(ydoc::FIELD);
+        let txn = doc.transact();
+        let Some(XmlOut::Element(board)) = frag.get(&txn, 0) else { panic!("missing board") };
+        let mut keys: Vec<String> = board.attributes(&txn).map(|(k, _)| k.to_string()).collect();
+        keys.sort();
+        keys
+    }
+
+    #[test]
+    fn compact_drops_deletion_markers_only() {
+        let scene = json!({"type": "excalidraw", "elements": [
+            {"id": "kept", "type": "rectangle", "versionNonce": 1},
+            {"id": "erased", "type": "ellipse", "versionNonce": 2, "isDeleted": true},
+        ], "files": {}});
+        let doc = ydoc::new_doc();
+        write(&doc, &Node::doc(vec![Node::new(nodes::DRAWING).attr("scene", scene.to_string())]));
+        assert_eq!(attribute_keys(&doc), ["element:erased", "element:kept"]);
+        let before = snapshot(&doc);
+
+        let peer = ydoc::new_doc();
+        ydoc::apply_update(&peer, &ydoc::encode_state(&doc)).unwrap();
+        let update = compact(&doc).expect("a marker was removed");
+        assert_eq!(attribute_keys(&doc), ["element:kept"]);
+        assert_eq!(snapshot(&doc), before);
+        assert!(compact(&doc).is_none(), "nothing left to remove");
+
+        // a client still holding the marker converges, and its old state doesn't bring it back
+        ydoc::apply_update(&peer, &update).unwrap();
+        assert_eq!(attribute_keys(&peer), ["element:kept"]);
+        ydoc::apply_update(&doc, &ydoc::encode_state(&peer)).unwrap();
+        assert_eq!(attribute_keys(&doc), ["element:kept"]);
+    }
 }

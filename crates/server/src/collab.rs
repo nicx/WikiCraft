@@ -333,11 +333,12 @@ impl Rooms {
                 }
             }
         }
-        let ids = if whiteboard { None } else { assign_block_ids(state, page_id, &doc).await? };
+        // block ids for pages, dropped deletion markers for whiteboards
+        let ids = if whiteboard { crate::whiteboard::compact(&doc) } else { assign_block_ids(state, page_id, &doc).await? };
         let room = Arc::new(Room::new(page_id, doc, whiteboard, state.relay.as_ref().map(|r| r.tx.clone())));
         let room = self.map.entry(page_id).or_insert(room).clone();
         if let Some(update) = ids {
-            // live rooms on other replicas (and their clients) get the ids too
+            // live rooms on other replicas (and their clients) get the change too
             room.publish(crate::cluster::KIND_DOC, &update);
         }
         Ok(room)
