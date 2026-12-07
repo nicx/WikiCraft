@@ -332,8 +332,8 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
     <section aria-label={t('Whiteboard')}>
       <div className="whiteboard-actions">
         {editing && <button type="button" className="btn" disabled={!ready} onClick={addStickyNote}><StickyNote size={16} />{' '}{t('Add sticky note')}</button>}
-        <WhiteboardTimer key={page.id} pageId={page.id} editing={editing} />
         {(!connected || error) && <span role="status">{error ?? (ready ? t('Reconnecting…') : t('Connecting…'))}</span>}
+        <WhiteboardTimer key={page.id} pageId={page.id} editing={editing} />
       </div>
       <div className="whiteboard-canvas" onPointerLeave={() => clearPointer.current()}>
         <DrawingCanvas excalidrawAPI={setCanvas} theme={drawingIsDark() ? 'dark' : 'light'} viewModeEnabled={!editing || !ready}

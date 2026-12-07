@@ -95,8 +95,9 @@ board open so it can sync your changes when you reconnect. Pasted images are pag
 and need a connection to upload. Viewers can pan and zoom without changing the board. The page
 history stores the editable scene; HTML, Word and PDF exports can show its PNG preview.
 
-For a timed exercise, enter a duration (up to 120 minutes) and choose **Start timer** above the
-canvas in editing mode. Editors can pause, resume, add a minute, or reset the countdown.
+For a timed exercise, open **Workshop** on the right above the canvas in editing mode, enter a
+duration (up to 120 minutes) and choose **Start timer**. The countdown stays visible when the
+panel closes. Reopen **Workshop** to pause, resume, add a minute, or reset it.
 Everyone who can read the board sees the shared time, including people who join after it starts
 or reconnect. The timer keeps running if you close the board; it is separate from the drawing and
 does not appear in page versions, copies or exports.

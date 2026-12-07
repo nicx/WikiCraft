@@ -809,12 +809,20 @@ a.menu-item { color: inherit; text-decoration: none; }
 .whiteboard-title { min-width: 0; flex: 1 1 160px; gap: 6px; }
 .whiteboard-title svg { flex: none; }
 .whiteboard-title input { font: inherit; font-weight: 650; min-width: 0; width: 100%; color: inherit; border: 0; background: transparent; padding: 4px; text-overflow: ellipsis; }
-.whiteboard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
-.whiteboard-actions:empty, .whiteboard-timer:empty { display: none; }
-.whiteboard-timer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.whiteboard-timer .timer-duration { width: 5em; }
-.whiteboard-timer .timer-remaining { font-variant-numeric: tabular-nums; font-weight: 650; }
-.whiteboard-canvas { position: relative; height: max(360px, 68dvh); min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; }
+.whiteboard-actions { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.whiteboard-actions:empty, .workshop-timer-buttons:empty, .whiteboard-timer-status [role=status]:empty { display: none; }
+.whiteboard-workshop { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: 100%; margin-inline-start: auto; }
+.whiteboard-timer-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.whiteboard-timer-status .timer-remaining { font-variant-numeric: tabular-nums; font-weight: 650; }
+.workshop-trigger { list-style: none; }
+.workshop-trigger::-webkit-details-marker { display: none; }
+.workshop-panel { width: min(100%, 19rem); min-width: 0; padding: 12px; }
+.workshop-panel-title { margin-bottom: 8px; font-weight: 650; }
+.workshop-timer-form { display: grid; justify-items: start; gap: 8px; }
+.workshop-timer-form label, .workshop-timer-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.workshop-timer-form .timer-duration { width: 5em; }
+.workshop-timer-form + .workshop-timer-buttons:not(:empty) { margin-top: 8px; }
+.whiteboard-canvas { position: relative; isolation: isolate; height: max(360px, 68dvh); min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; }
 .whiteboard-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--bg); pointer-events: none; }
 /* link preview cards */
 .link-card { display: flex; flex-direction: column; gap: 3px; padding: 4px 2px; color: var(--text); text-decoration: none; min-width: 0; }
