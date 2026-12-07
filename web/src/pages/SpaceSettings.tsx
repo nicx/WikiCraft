@@ -149,28 +149,28 @@ function Details({ space }: { space: Space }) {
   }
   return (
     <div style={{ maxWidth: 520 }}>
-      <div className="field"><label>{tr('Name')}</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div className="field"><label>{tr('Name')}</label><input aria-label={tr('Name')} className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
       <div className="field">
         <label className="row">{tr('Icon')}{' '}<SpaceIcon space={{ key: space.key, name, icon }} size={26} /></label>
         <SymbolPicker value={icon || null} onChange={(v) => setIcon(v ?? '')} />
       </div>
-      <div className="field"><label>{tr('Description')}</label><textarea className="textarea" value={description} onChange={(e) => setDescription(e.target.value)} /></div>
+      <div className="field"><label>{tr('Description')}</label><textarea aria-label={tr('Description')} className="textarea" value={description} onChange={(e) => setDescription(e.target.value)} /></div>
       <div className="field">
         <label>{tr('Category')}</label>
-        <input className="input" style={{ maxWidth: 360 }} list="space-categories" value={category} maxLength={60} placeholder={tr('e.g. Teams, Projects, Knowledge base')} onChange={(e) => setCategory(e.target.value)} />
+        <input aria-label={tr('Category')} className="input" style={{ maxWidth: 360 }} list="space-categories" value={category} maxLength={60} placeholder={tr('e.g. Teams, Projects, Knowledge base')} onChange={(e) => setCategory(e.target.value)} />
         <datalist id="space-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
         <div className="faint small" style={{ marginTop: 4 }}>{tr('Groups the space in the space directory.')}</div>
       </div>
       <div className="field">
         <label>{tr('New pages start from')}</label>
-        <select className="select" style={{ maxWidth: 360 }} value={defaultTemplate} onChange={(e) => setDefaultTemplate(e.target.value)}>
+        <select aria-label={tr('New pages start from')} className="select" style={{ maxWidth: 360 }} value={defaultTemplate} onChange={(e) => setDefaultTemplate(e.target.value)}>
           <option value="">{tr('A blank page')}</option>
           {templates.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
       </div>
       <div className="field">
         <label>{tr('Key')}</label>
-        <input className="input" value={key} maxLength={32} onChange={(e) => setKey(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))} />
+        <input aria-label={tr('Key')} className="input" value={key} maxLength={32} onChange={(e) => setKey(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))} />
         {key !== space.key && <div className="faint small">{tr('Pages keep their links: URLs with {key} redirect to {value}.', { key: space.key, value: key || '…' })}</div>}
       </div>
       <button className="btn btn-primary" onClick={save}>{tr('Save')}</button>
@@ -443,7 +443,7 @@ function Permissions({ space }: { space: Space }) {
         <input type="checkbox" checked={anon} onChange={(e) => setAnon(e.target.checked)} />{' '}{tr('Anyone on the internet can view this space (anonymous access)')}</label>
       <h3>{tr('People and groups')}</h3>
       <div className="row" style={{ marginBottom: 10 }}>
-        <select className="select" value={pick} onChange={(e) => setPick(e.target.value)} style={{ maxWidth: 360 }}>
+        <select className="select" aria-label={tr('Add a person or group…')} value={pick} onChange={(e) => setPick(e.target.value)} style={{ maxWidth: 360 }}>
           <option value="">{tr('Add a person or group…')}</option>
           {groups.data?.map((g) => <option key={g.id} value={`group:${g.id}`}>{tr('{name} (group)', { name: g.name })}</option>)}
           {users.data?.map((u) => <option key={u.id} value={`user:${u.id}`}>{u.name}</option>)}

@@ -1221,7 +1221,7 @@ test('the high-contrast theme meets WCAG AAA contrast (7:1) on the main screens'
   expect(problems.length, `contrast below 7:1:\n\n${problems.join('\n\n')}\n`).toBe(0)
 })
 
-test('main screens have no serious accessibility violations (axe, WCAG 2.2 AA)', async ({ browser }) => {
+test('main screens, admin pages and dialogs have no serious accessibility violations (axe, WCAG 2.2 AA)', async ({ browser }) => {
   const problems: string[] = []
   const audit = async (p: Page, name: string) => {
     await p.waitForLoadState('networkidle').catch(() => {})
@@ -1235,12 +1235,44 @@ test('main screens have no serious accessibility violations (axe, WCAG 2.2 AA)',
   }
   const ctx = await browser.newContext({ storageState: ownerState })
   const page = await ctx.newPage()
-  for (const url of ['/', pageUrl, '/spaces', '/people', '/search?q=mobile', '/settings', '/admin']) {
+  const admin = ['', '/spaces', '/users', '/groups', '/templates', '/import', '/webhooks', '/audit'].map((s) => `/admin${s}`)
+  const space = ['details', 'permissions', 'links', 'archived', 'trash', 'export'].map((tab) => `/spaces/PRODUCT/settings?tab=${tab}`)
+  for (const url of ['/', pageUrl, '/spaces', '/people', '/search?q=mobile', '/settings', ...admin, ...space]) {
     await page.goto(url)
     if (url === pageUrl) await expect(page.locator('.ProseMirror')).toContainText('iOS app', { timeout: 20_000 })
     else await expect(page.locator('.sidebar')).toBeVisible()
     await audit(page, url)
   }
+
+  // dialogs and menus: named, focus moves in and comes back, menu entries work from the keyboard
+  const focusInDialog = () => page.evaluate(() => !!document.activeElement?.closest('[role=dialog]'))
+  await page.goto(pageUrl)
+  await expect(page.locator('.ProseMirror')).toContainText('iOS app', { timeout: 20_000 })
+  const share = page.getByRole('button', { name: 'Share', exact: true })
+  await share.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  expect(await focusInDialog()).toBe(true)
+  await audit(page, 'share dialog')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(share).toBeFocused()
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await audit(page, 'page menu')
+  await page.getByRole('button', { name: 'Restrictions', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  expect(await focusInDialog()).toBe(true)
+  await audit(page, 'restrictions dialog')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible()
+  await audit(page, 'search palette')
+  await page.keyboard.press('Escape')
+  await page.goto('/spaces')
+  await page.getByRole('button', { name: 'Create space' }).first().click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await audit(page, 'create space dialog')
   await ctx.close()
   const anon = await browser.newContext()
   const login = await anon.newPage()

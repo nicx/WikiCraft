@@ -142,7 +142,7 @@ function BrandingSettings() {
         <label>{tr('Logo')}</label>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <span className="logo-preview">{ws.logoVersion ? <img src={`/api/workspace/logo?v=${encodeURIComponent(ws.logoVersion)}`} alt={tr('Current logo')} /> : <span className="faint small">{tr('WikiCraft mark')}</span>}</span>
-          <input
+          <input aria-label={tr('Logo')}
             ref={fileRef}
             type="file"
             accept="image/png,image/jpeg,image/webp"
@@ -716,7 +716,7 @@ function UsersAdmin() {
               <td className="muted">{u.email ?? '—'}</td>
               <td>
                 {u.role === 'owner' ? <span className="badge badge-accent">{tr('owner')}</span> : (
-                  <select className="select" style={{ width: 120, height: 28 }} value={u.role} onChange={(e) => update(u.id, { role: e.target.value })}>
+                  <select className="select" aria-label={tr('Role of {name}', { name: u.name })} style={{ width: 120, height: 28 }} value={u.role} onChange={(e) => update(u.id, { role: e.target.value })}>
                     <option value="admin">{tr('admin')}</option>
                     <option value="member">{tr('member')}</option>
                     <option value="guest">{tr('guest')}</option>
@@ -736,7 +736,7 @@ function UsersAdmin() {
                     }}>{tr('Resend')}</button>
                   </span>
                 ) : u.role === 'owner' ? <span className="badge">{tr('active')}</span> : (
-                  <select className="select" style={{ width: 130, height: 28 }} value={u.status} onChange={(e) => update(u.id, { status: e.target.value })}>
+                  <select className="select" aria-label={tr('Status')} style={{ width: 130, height: 28 }} value={u.status} onChange={(e) => update(u.id, { status: e.target.value })}>
                     <option value="active">{tr('active')}</option>
                     <option value="deactivated">{tr('deactivated')}</option>
                   </select>
@@ -862,12 +862,12 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
       </div>
       <p className="muted small" style={{ marginTop: 0 }}>
         {mode === 'invite' ? '' + tr('They get an e-mail with a link to choose their name and password.') + ' ' : ''}{tr('If an imported Confluence author has this e-mail, the account is linked to their pages and comments.')}</p>
-      <div className="field"><label>{tr('E-mail')}</label><input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoFocus /></div>
+      <div className="field"><label>{tr('E-mail')}</label><input aria-label={tr('E-mail')} className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoFocus /></div>
       <div className="field"><label>{tr('Name')}{mode === 'invite' ? ' ' + tr('(optional)') + '' : ''}</label><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-      {mode === 'password' && <div className="field"><label>{tr('Initial password')}</label><input className="input" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>}
+      {mode === 'password' && <div className="field"><label>{tr('Initial password')}</label><input aria-label={tr('Initial password')} className="input" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>}
       <div className="field">
         <label>{tr('Role')}</label>
-        <select className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+        <select aria-label={tr('Role')} className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
           <option value="member">{tr('Member')}</option>
           <option value="admin">{tr('Admin')}</option>
           <option value="guest">{tr('Guest (only explicitly shared spaces)')}</option>
@@ -906,7 +906,7 @@ function GroupsAdmin() {
                 <a style={{ cursor: 'pointer' }} onClick={async () => { await api.del(`/groups/${g.id}/members/${m.id}`); refresh() }}>×</a>
               </span>
             ))}
-            <select className="select" style={{ width: 200, height: 28 }} value={adding[g.id] ?? ''} onChange={(e) => setAdding({ ...adding, [g.id]: e.target.value })}>
+            <select className="select" aria-label={tr('Add member…')} style={{ width: 200, height: 28 }} value={adding[g.id] ?? ''} onChange={(e) => setAdding({ ...adding, [g.id]: e.target.value })}>
               <option value="">{tr('Add member…')}</option>
               {users.data?.filter((u) => !g.members?.some((m) => m.id === u.id)).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
@@ -1341,7 +1341,7 @@ function MarkdownImport() {
         <button className="btn" onClick={() => file.current?.click()}><Upload size={15} /> {selected ? selected.name : tr('Choose file (.docx, .md, .html or .zip)')}</button>
         {selected && <span className="faint small">{formatBytes(selected.size)}</span>}
         <span className="spacer" />
-        <select className="select" style={{ width: 220 }} value={space} onChange={(e) => setSpace(e.target.value)}>
+        <select className="select" aria-label={tr('Into space…')} style={{ width: 220 }} value={space} onChange={(e) => setSpace(e.target.value)}>
           <option value="">{tr('Into space…')}</option>
           {spaces.data?.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
         </select>

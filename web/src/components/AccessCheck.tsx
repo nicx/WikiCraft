@@ -22,7 +22,7 @@ export default function AccessCheck({ pageId, people }: { pageId: string; people
   return (
     <div className="access-check">
       <h4 className="row" style={{ margin: '0 0 8px' }}><SearchCheck size={15} />{' '}{t('Check someone\'s access')}</h4>
-      <select className="select" value={who} onChange={(e) => setWho(e.target.value)}>
+      <select className="select" aria-label={t('Check someone\'s access')} value={who} onChange={(e) => setWho(e.target.value)}>
         <option value="">{t('Choose a person…')}</option>
         <option value="anonymous">{t('Anonymous visitor (not signed in)')}</option>
         {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

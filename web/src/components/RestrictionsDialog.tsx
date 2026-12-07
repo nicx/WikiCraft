@@ -90,7 +90,7 @@ export default function RestrictionsDialog({ page, onClose }: { page: Page; onCl
       ) : null}
       <div className="field">
         <label>{t('Who can see and edit this page?')}</label>
-        <select className="select" value={mode} disabled={!manage} onChange={(e) => changeMode(e.target.value as typeof mode)}>
+        <select aria-label={t('Who can see and edit this page?')} className="select" value={mode} disabled={!manage} onChange={(e) => changeMode(e.target.value as typeof mode)}>
           <option value="none">{t('Anyone with space access can view and edit')}</option>
           <option value="edit">{t('Anyone can view, only specific people can edit')}</option>
           <option value="view">{t('Only specific people can view and edit')}</option>

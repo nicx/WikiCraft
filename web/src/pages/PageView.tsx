@@ -322,23 +322,23 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
             {menu && (
               <div className="dropdown menu page-menu" onMouseLeave={() => setMenu(false)}>
                 {p.access.admin && can(p.access, 'restrict') && (
-                  <div className="menu-item" onClick={() => { setMenu(false); setRestrictions(true) }}>
-                    <Lock size={15} />{' '}{tr('Restrictions')}</div>
+                  <button type="button" className="menu-item" onClick={() => { setMenu(false); setRestrictions(true) }}>
+                    <Lock size={15} />{' '}{tr('Restrictions')}</button>
                 )}
                 {editing && !whiteboard && (
-                  <div className="menu-item" onClick={async () => { setMenu(false); await api.patch(`/pages/${p.id}`, { fullWidth: !p.fullWidth }); qc.invalidateQueries({ queryKey: ['page', p.id] }) }}>
+                  <button type="button" className="menu-item" onClick={async () => { setMenu(false); await api.patch(`/pages/${p.id}`, { fullWidth: !p.fullWidth }); qc.invalidateQueries({ queryKey: ['page', p.id] }) }}>
                     <Maximize2 size={15} /> {p.fullWidth ? tr('Fixed width') : tr('Full width')}
-                  </div>
+                  </button>
                 )}
                 {user && (
-                  <div className="menu-item" onClick={toggleWatch}>
+                  <button type="button" className="menu-item" onClick={toggleWatch}>
                     {p.watching ? <EyeOff size={15} /> : <Eye size={15} />} {p.watching ? (p.watchingChildren ? tr('Stop watching this and the pages below') : tr('Stop watching')) : tr('Watch page')}
-                  </div>
+                  </button>
                 )}
                 {user && !p.watchingChildren && (
-                  <div className="menu-item" onClick={watchWithChildren}>
+                  <button type="button" className="menu-item" onClick={watchWithChildren}>
                     <Eye size={15} /> {p.watching ? tr('Also watch the pages below') : tr('Watch page and the pages below')}
-                  </div>
+                  </button>
                 )}
                 {user && !p.watching && p.watchedThrough && (
                   <div className="menu-note faint small">{tr('You get updates through “{title}”', { title: p.watchedThrough.title })}</div>
@@ -360,28 +360,28 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
                 )}
                 {(editing || user) && <div className="menu-sep" />}
                 {editing && (
-                  <div className="menu-item" onClick={() => { setMenu(false); setStatusOpen(true) }}>
-                    <CircleDot size={15} />{' '}{tr('Set status…')}</div>
+                  <button type="button" className="menu-item" onClick={() => { setMenu(false); setStatusOpen(true) }}>
+                    <CircleDot size={15} />{' '}{tr('Set status…')}</button>
                 )}
                 {editing && (
-                  <div className="menu-item" onClick={() => { setMenu(false); setAddingProp(true) }}>
-                    <ListPlus size={15} />{' '}{tr('Add property')}</div>
+                  <button type="button" className="menu-item" onClick={() => { setMenu(false); setAddingProp(true) }}>
+                    <ListPlus size={15} />{' '}{tr('Add property')}</button>
                 )}
                 {canEdit && (
-                  <div className="menu-item" onClick={() => { setMenu(false); setVerifyOpen(true) }}>
-                    <BadgeCheck size={15} />{' '}{tr('Verify page…')}</div>
+                  <button type="button" className="menu-item" onClick={() => { setMenu(false); setVerifyOpen(true) }}>
+                    <BadgeCheck size={15} />{' '}{tr('Verify page…')}</button>
                 )}
                 {user && (p.access.admin || (p as Page & { ownerId?: string }).ownerId === user.id) && (
-                  <div className="menu-item" onClick={() => { setMenu(false); setOwnerOpen(true) }}>
-                    <UserCog size={15} />{' '}{tr('Change owner…')}</div>
+                  <button type="button" className="menu-item" onClick={() => { setMenu(false); setOwnerOpen(true) }}>
+                    <UserCog size={15} />{' '}{tr('Change owner…')}</button>
                 )}
                 {user && (
-                  <div className="menu-item" onClick={() => { setMenu(false); setReviewOpen(true) }}>
-                    <UserCheck size={15} />{' '}{tr('Request review…')}</div>
+                  <button type="button" className="menu-item" onClick={() => { setMenu(false); setReviewOpen(true) }}>
+                    <UserCheck size={15} />{' '}{tr('Request review…')}</button>
                 )}
                 {canEdit && !whiteboard && (
-                  <div className="menu-item" onClick={saveAsTemplate}>
-                    <LayoutTemplate size={15} />{' '}{tr('Save as template')}</div>
+                  <button type="button" className="menu-item" onClick={saveAsTemplate}>
+                    <LayoutTemplate size={15} />{' '}{tr('Save as template')}</button>
                 )}
                 {space.data?.role === 'admin' && !(space.data.shortcuts ?? []).some((s) => s.url === `/pages/${p.id}`) && (space.data.shortcuts?.length ?? 0) < 20 && (
                   <div
@@ -401,24 +401,24 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
                     <Pin size={15} />{' '}{tr('Add to space shortcuts')}</div>
                 )}
                 {canEdit && p.kind !== 'blog' && (
-                  <div className="menu-item" onClick={() => { setMenu(false); setChildTplOpen(true) }}>
-                    <LayoutTemplate size={15} />{' '}{tr('Template for pages below…')}</div>
+                  <button type="button" className="menu-item" onClick={() => { setMenu(false); setChildTplOpen(true) }}>
+                    <LayoutTemplate size={15} />{' '}{tr('Template for pages below…')}</button>
                 )}
                 {user && (
-                  <div className="menu-item" onClick={copy}>
-                    <Copy size={15} />{' '}{tr('Copy page')}</div>
+                  <button type="button" className="menu-item" onClick={copy}>
+                    <Copy size={15} />{' '}{tr('Copy page')}</button>
                 )}
                 {p.access.admin && (
-                  <div className="menu-item" onClick={() => { setMenu(false); setMoveOpen(true) }}>
-                    <FolderInput size={15} />{' '}{tr('Move…')}</div>
+                  <button type="button" className="menu-item" onClick={() => { setMenu(false); setMoveOpen(true) }}>
+                    <FolderInput size={15} />{' '}{tr('Move…')}</button>
                 )}
                 {features.exports !== false && can(p.access, 'export') && (<>
                 <div className="menu-sep" />
                 <div className="menu-label">{tr('Export')}</div>
-                <div className="menu-item" onClick={() => { setMenu(false); setPdfOpen(true) }}>
-                  <FileText size={15} />{' '}{tr('PDF…')}</div>
-                <div className="menu-item" onClick={() => { setMenu(false); setTimeout(() => window.print(), 50) }}>
-                  <Printer size={15} />{' '}{tr('Print')}</div>
+                <button type="button" className="menu-item" onClick={() => { setMenu(false); setPdfOpen(true) }}>
+                  <FileText size={15} />{' '}{tr('PDF…')}</button>
+                <button type="button" className="menu-item" onClick={() => { setMenu(false); setTimeout(() => window.print(), 50) }}>
+                  <Printer size={15} />{' '}{tr('Print')}</button>
                 <a className="menu-item" href={`/api/pages/${p.id}/export?format=docx`}>
                   <FileText size={15} />{' '}{tr('Word')}</a>
                 <a className="menu-item" href={`/api/pages/${p.id}/export?format=docx&tree=true`} title={tr('This page and all its child pages in one document')}>
@@ -430,8 +430,8 @@ export default function PageView({ pageId }: { pageId?: string } = {}) {
                 </>)}
                 {(canTrash || (canEdit && space.data?.homePageId !== p.id)) && <div className="menu-sep" />}
                 {canEdit && can(p.access, 'archive') && space.data?.homePageId !== p.id && (
-                  <div className="menu-item" onClick={() => { setMenu(false); archive() }}>
-                    <Archive size={15} />{' '}{tr('Archive page')}</div>
+                  <button type="button" className="menu-item" onClick={() => { setMenu(false); archive() }}>
+                    <Archive size={15} />{' '}{tr('Archive page')}</button>
                 )}
                 {canTrash && (
                   <div className="menu-item btn-danger" onClick={trash}>

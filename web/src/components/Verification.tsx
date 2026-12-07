@@ -109,7 +109,7 @@ export function VerifyDialog({ pageId, onClose }: { pageId: string; onClose: () 
       </div>
       <div className="field">
         <label>{t('Note (optional)')}</label>
-        <input className="input" value={note} maxLength={500} placeholder={t('e.g. Checked against the 2027 policy')} onChange={(e) => setNote(e.target.value)} />
+        <input aria-label={t('Note (optional)')} className="input" value={note} maxLength={500} placeholder={t('e.g. Checked against the 2027 policy')} onChange={(e) => setNote(e.target.value)} />
       </div>
     </Modal>
   )
@@ -158,7 +158,7 @@ export function RequestReviewDialog({ pageId, onClose }: { pageId: string; onClo
           </div>
         ) : (
           <>
-            <input className="input" autoFocus placeholder={t('Search people')} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input aria-label={t('Reviewer')} className="input" autoFocus placeholder={t('Search people')} value={query} onChange={(e) => setQuery(e.target.value)} />
             {(users.data ?? []).slice(0, 6).map((u) => (
               <div key={u.id} className="menu-item" onClick={() => setWho(u)}>{u.name}</div>
             ))}
@@ -167,7 +167,7 @@ export function RequestReviewDialog({ pageId, onClose }: { pageId: string; onClo
       </div>
       <div className="field">
         <label>{t('Message (optional)')}</label>
-        <input className="input" value={note} maxLength={500} placeholder={t('What should be checked?')} onChange={(e) => setNote(e.target.value)} />
+        <input aria-label={t('Message (optional)')} className="input" value={note} maxLength={500} placeholder={t('What should be checked?')} onChange={(e) => setNote(e.target.value)} />
       </div>
     </Modal>
   )

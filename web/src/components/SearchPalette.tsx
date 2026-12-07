@@ -75,7 +75,7 @@ export default function SearchPalette({ onClose, actions = [] }: { onClose: () =
   }
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal palette">
+      <div className="modal palette" role="dialog" aria-modal aria-label={tr('Search')}>
         <input
           autoFocus
           placeholder={tr('Search pages, or type > for actions…')}

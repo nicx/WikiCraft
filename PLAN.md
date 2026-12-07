@@ -606,7 +606,7 @@ Status as of 2026-11-09: `[x]` done · `[~]` partial · `[ ]` not started.
 - [x] **P1** Responsive web UI usable on phones (read, comment, light edit) `C D O`
 - [ ] **P2** PWA: installable, push notifications, offline reading of starred pages
 - [ ] **P3** Native mobile apps (iOS/Android) `C`
-- [ ] **P1** WCAG 2.2 AA compliance target; automated axe checks in CI `C` — partial: axe (critical/serious, WCAG 2.x A/AA) on the main screens in the e2e suite, all fixed; admin/space dialogs not covered yet
+- [ ] **P1** WCAG 2.2 AA compliance target; automated axe checks in CI `C` — partial: axe (critical/serious, WCAG 2.x A/AA) in the e2e suite on the main screens, every Administration section, every space settings tab and the share, restrictions, create-space and search dialogs and the page menu, all fixed; dialogs are named, take the focus and give it back; menu entries are buttons (keyboard); no manual screen-reader audit yet
 
 ### 4.25 Administration
 - [x] **P0** Admin console: users (invite, deactivate, reset MFA, change role), groups, spaces overview `C D X B`

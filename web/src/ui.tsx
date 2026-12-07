@@ -1,5 +1,5 @@
 import { t as tr } from './i18n'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { SymbolTile, parseSymbol } from './icons'
 import { useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
@@ -85,15 +85,25 @@ export function SpaceIcon({ space, size = 24 }: { space: { key: string; name: st
 }
 
 export function Modal({ title, onClose, children, footer, width }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
+  const titleId = useId()
+  const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+  // keyboard and screen reader users land in the dialog, and back where they were when it closes
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    if (box.current && !box.current.contains(document.activeElement)) box.current.focus()
+    return () => {
+      if (before?.isConnected) before.focus()
+    }
+  }, [])
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={width ? { width: `min(${width}px, calc(100vw - 32px))` } : undefined} role="dialog" aria-modal>
-        <div className="modal-header">
+      <div className="modal" ref={box} tabIndex={-1} style={width ? { width: `min(${width}px, calc(100vw - 32px))` } : undefined} role="dialog" aria-modal aria-labelledby={titleId}>
+        <div className="modal-header" id={titleId}>
           {title}
           <span className="spacer" />
           <button className="icon-btn" onClick={onClose} aria-label={tr('Close')}>

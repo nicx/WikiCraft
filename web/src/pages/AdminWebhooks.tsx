@@ -144,15 +144,15 @@ function CreateHook({ events, onClose }: { events: string[]; onClose: () => void
     )
   return (
     <Modal title={t('Add webhook')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn btn-primary" onClick={submit}>{t('Create')}</button></>}>
-      <div className="field"><label>{t('Name')}</label><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={t('e.g. Slack relay')} /></div>
+      <div className="field"><label>{t('Name')}</label><input aria-label={t('Name')} className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={t('e.g. Slack relay')} /></div>
       <div className="field">
         <label>{t('Send to')}</label>
-        <select className="select" value={form.format} onChange={(e) => setForm({ ...form, format: e.target.value })}>
+        <select aria-label={t('Send to')} className="select" value={form.format} onChange={(e) => setForm({ ...form, format: e.target.value })}>
           {Object.entries(FORMATS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
         {form.format !== 'json' && <div className="faint small">{t('Paste the channel’s incoming-webhook URL; events arrive as readable messages with a link to the page.')}</div>}
       </div>
-      <div className="field"><label>{t('Endpoint URL')}</label><input className="input" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} autoFocus /></div>
+      <div className="field"><label>{t('Endpoint URL')}</label><input aria-label={t('Endpoint URL')} className="input" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} autoFocus /></div>
       <div className="field">
         <label>{t('Events')}</label>
         <div className="event-grid">
@@ -164,7 +164,7 @@ function CreateHook({ events, onClose }: { events: string[]; onClose: () => void
         </div>
         <div className="faint small">{t('None selected = all events.')}</div>
       </div>
-      <div className="field"><label>{t('Only for space (key, optional)')}</label><input className="input" value={form.spaceKey} onChange={(e) => setForm({ ...form, spaceKey: e.target.value.toUpperCase() })} /></div>
+      <div className="field"><label>{t('Only for space (key, optional)')}</label><input aria-label={t('Only for space (key, optional)')} className="input" value={form.spaceKey} onChange={(e) => setForm({ ...form, spaceKey: e.target.value.toUpperCase() })} /></div>
       {error && <p className="error-text">{error}</p>}
     </Modal>
   )

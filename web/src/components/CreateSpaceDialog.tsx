@@ -74,20 +74,20 @@ export default function CreateSpaceDialog({ onClose }: { onClose: () => void }) 
       </div>
       <div className="field">
         <label>{tr('Name')}</label>
-        <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={tr('e.g. Engineering')} />
+        <input aria-label={tr('Name')} className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={tr('e.g. Engineering')} />
       </div>
       <div className="field">
         <label>{tr('Key')}</label>
-        <input className="input" value={derived} onChange={(e) => { setKeyTouched(true); setKey(e.target.value.toUpperCase()) }} placeholder={tr('ENG')} />
+        <input aria-label={tr('Key')} className="input" value={derived} onChange={(e) => { setKeyTouched(true); setKey(e.target.value.toUpperCase()) }} placeholder={tr('ENG')} />
         <span className="faint small">{tr('Short identifier used in links. Letters, digits, _ and -.')}</span>
       </div>
       <div className="field">
         <label>{tr('Description')}</label>
-        <textarea className="textarea" value={description} onChange={(e) => setDescription(e.target.value)} />
+        <textarea aria-label={tr('Description')} className="textarea" value={description} onChange={(e) => setDescription(e.target.value)} />
       </div>
       <div className="field">
         <label>{tr('Access for all members')}</label>
-        <select className="select" value={access} onChange={(e) => setAccess(e.target.value)}>
+        <select aria-label={tr('Access for all members')} className="select" value={access} onChange={(e) => setAccess(e.target.value)}>
           <option value="editor">{tr('Everyone can edit')}</option>
           <option value="commenter">{tr('Everyone can view and comment')}</option>
           <option value="viewer">{tr('Everyone can view')}</option>

@@ -61,7 +61,7 @@ export default function ShareDialog({ pageId, title, restricted, path, onClose }
     <Modal title={t('Share “{title}”', { title })} onClose={onClose} width={620}>
       <h4 className="row" style={{ margin: '0 0 6px' }}><Link2 size={15} />{' '}{t('People in your workspace')}</h4>
       <div className="row">
-        <input className="input" readOnly value={internal} onFocus={(e) => e.target.select()} />
+        <input className="input" aria-label={t('People in your workspace')} readOnly value={internal} onFocus={(e) => e.target.select()} />
         <button className="btn" onClick={() => copy(internal)}><Copy size={14} />{' '}{t('Copy')}</button>
       </div>
       <p className="faint small" style={{ margin: '6px 0 18px' }}>
@@ -85,8 +85,8 @@ export default function ShareDialog({ pageId, title, restricted, path, onClose }
         <>
           {links.data.links.map((l) => (
             <div key={l.id} className="share-link">
-              <input className="input" readOnly value={url(l.token)} onFocus={(e) => e.target.select()} />
-              <button className="btn" onClick={() => copy(url(l.token))}><Copy size={14} /></button>
+              <input className="input" aria-label={t('Public link')} readOnly value={url(l.token)} onFocus={(e) => e.target.select()} />
+              <button className="btn" title={t('Copy')} aria-label={t('Copy')} onClick={() => copy(url(l.token))}><Copy size={14} /></button>
               <button className="btn btn-ghost" title={t('Turn off this link')} onClick={() => revoke(l.id)}><Trash2 size={14} /></button>
               <div className="faint small" style={{ gridColumn: '1 / -1' }}>
                 {l.includeChildren ? t('Page and sub-pages') : t('This page only')} · {l.expiresAt ? t('expires {date}', { date: formatDate(l.expiresAt) }) : t('no expiry')}{l.hasPassword ? ' ' + t('· password') + '' : ''}{' '}{t('· {views} views', { views: l.views })}{l.createdByName ? ' ' + t('· created by {createdByName}', { createdByName: l.createdByName }) + '' : ''}
@@ -95,7 +95,7 @@ export default function ShareDialog({ pageId, title, restricted, path, onClose }
           ))}
           <div className="row" style={{ flexWrap: 'wrap', marginTop: 8 }}>
             <label className="row small"><input type="checkbox" checked={children} onChange={(e) => setChildren(e.target.checked)} />{' '}{t('Include sub-pages')}</label>
-            <select className="select" style={{ width: 160 }} value={expiry} onChange={(e) => setExpiry(e.target.value)}>
+            <select className="select" aria-label={t('Link expiry')} style={{ width: 160 }} value={expiry} onChange={(e) => setExpiry(e.target.value)}>
               <option value="">{t('No expiry')}</option>
               <option value="1">{t('Expires in 1 day')}</option>
               <option value="7">{t('Expires in 7 days')}</option>

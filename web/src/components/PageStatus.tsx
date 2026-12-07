@@ -87,8 +87,8 @@ export function PageStatus({ pageId, status, canEdit, open, onOpenChange }: Prop
           {status && (
             <>
               <div className="menu-sep" />
-              <div className="menu-item" role="menuitem" onClick={() => set('')}>
-                <X size={14} />{' '}{t('Remove status')}</div>
+              <button type="button" className="menu-item" role="menuitem" onClick={() => set('')}>
+                <X size={14} />{' '}{t('Remove status')}</button>
             </>
           )}
         </div>

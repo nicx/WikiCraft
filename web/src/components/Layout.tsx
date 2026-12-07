@@ -170,14 +170,14 @@ export default function Layout() {
                   >
                     <Star size={15} />{' '}{t('Personal space')}</div>
                 )}
-                <div className="menu-item" onClick={() => { setUserMenu(false); nav('/settings') }}>
-                  <UserCog size={15} />{' '}{t('Profile, API tokens & AI')}</div>
+                <button type="button" className="menu-item" onClick={() => { setUserMenu(false); nav('/settings') }}>
+                  <UserCog size={15} />{' '}{t('Profile, API tokens & AI')}</button>
                 {(user.role === 'owner' || user.role === 'admin') && (
-                  <div className="menu-item" onClick={() => { setUserMenu(false); nav('/admin') }}>
-                    <Shield size={15} />{' '}{t('Administration')}</div>
+                  <button type="button" className="menu-item" onClick={() => { setUserMenu(false); nav('/admin') }}>
+                    <Shield size={15} />{' '}{t('Administration')}</button>
                 )}
-                <div className="menu-item" onClick={logout}>
-                  <LogOut size={15} />{' '}{t('Log out')}</div>
+                <button type="button" className="menu-item" onClick={logout}>
+                  <LogOut size={15} />{' '}{t('Log out')}</button>
               </div>
             )}
           </div>
