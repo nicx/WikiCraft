@@ -14,7 +14,7 @@ boolean = {"type": "boolean"}
 anyobj = {"type": "object", "additionalProperties": True}
 
 schemas = {
-    "Error": obj({"error": txt, "message": txt}),
+    "Error": obj({"error": txt, "message": txt, "template": {"type": "string", "description": "the message with {name} placeholders, as a key of the interface catalogs (only some messages)"}, "vars": {"type": "object", "additionalProperties": {"type": "string"}, "description": "values of the template's placeholders"}}),
     "User": obj({"id": uuid, "workspaceId": uuid, "email": {"type": ["string", "null"]}, "name": txt, "role": {"enum": ["owner", "admin", "member", "guest"]}, "status": {"enum": ["active", "invited", "deactivated", "placeholder"]}, "avatarUrl": {"type": ["string", "null"]}}),
     "Space": obj({"id": uuid, "key": txt, "name": txt, "ownerId": {"type": ["string", "null"], "format": "uuid", "description": "the person responsible (always a space admin)"}, "ownerName": {"type": ["string", "null"], "description": "single space only"}, "shortcuts": arr(obj({"title": txt, "url": txt})), "description": {"type": ["string", "null"]}, "icon": {"type": ["string", "null"], "description": "symbol[:color] from the WikiCraft icon set"}, "homePageId": uuid, "category": {"type": ["string", "null"]}, "defaultRole": {"enum": ["none", "viewer", "commenter", "editor", "admin"]}, "anonymousAccess": boolean, "role": txt, "perms": arr(S("Perm")), "starred": boolean, "watching": boolean}),
     "PmNode": {"type": "object", "description": "ProseMirror / Tiptap JSON node (type, attrs, content, text, marks)", "additionalProperties": True},

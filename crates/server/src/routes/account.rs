@@ -167,8 +167,8 @@ pub async fn invite(State(state): State<AppState>, CurrentUser(admin): CurrentUs
         .fetch_optional(&state.db)
         .await?;
     let id = match existing {
-        Some((_, s)) if s == "active" => return Err(ApiError::Conflict(format!("{email} already has an account"))),
-        Some((_, s)) if s == "deactivated" => return Err(ApiError::Conflict(format!("{email} is deactivated; reactivate the account instead"))),
+        Some((_, s)) if s == "active" => return Err(ApiError::conflict_t("{email} already has an account", &[("email", &email)])),
+        Some((_, s)) if s == "deactivated" => return Err(ApiError::conflict_t("{email} is deactivated; reactivate the account instead", &[("email", &email)])),
         // imported authors (placeholders) and pending invitations
         Some((id, _)) => {
             sqlx::query("UPDATE users SET status = 'invited', role = $2 WHERE id = $1").bind(id).bind(&role).execute(&state.db).await?;
@@ -307,7 +307,10 @@ pub async fn signup(State(state): State<AppState>, headers: HeaderMap, Json(req)
     let email = validate_email(&req.email)?;
     let domain = email.rsplit('@').next().unwrap_or("").to_lowercase();
     if !domains.iter().any(|d| d.eq_ignore_ascii_case(&domain)) {
-        return Err(ApiError::bad(format!("sign-up is open for {} addresses only", domains.iter().map(|d| format!("@{d}")).collect::<Vec<_>>().join(", "))));
+        return Err(ApiError::bad_t(
+            "sign-up is open for {domains} addresses only",
+            &[("domains", &domains.iter().map(|d| format!("@{d}")).collect::<Vec<_>>().join(", "))],
+        ));
     }
     // existing accounts get nothing (the answer is the same, so no enumeration)
     let active: bool =
@@ -383,7 +386,7 @@ pub async fn put_signup_settings(State(state): State<AppState>, CurrentUser(admi
             && d.contains('.')
             && d.split('.').all(|l| !l.is_empty() && l.len() <= 63 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
         if !ok {
-            return Err(ApiError::bad(format!("{d} is not a domain name")));
+            return Err(ApiError::bad_t("{domain} is not a domain name", &[("domain", &d)]));
         }
         if !domains.contains(&d) {
             domains.push(d);
@@ -495,7 +498,7 @@ pub async fn put_preferences(State(state): State<AppState>, CurrentUser(user): C
     }
     if let Some(m) = &req.muted {
         if let Some(bad) = m.iter().find(|k| !NOTIFICATION_KINDS.contains(&k.as_str())) {
-            return Err(ApiError::bad(format!("unknown notification kind {bad}")));
+            return Err(ApiError::bad_t("unknown notification kind {kind}", &[("kind", &bad)]));
         }
         let mut m = m.clone();
         m.sort();
@@ -545,6 +548,6 @@ pub async fn mail_test(State(state): State<AppState>, CurrentUser(user): Current
         .mailer
         .send_now(&to, &tr(lang, "WikiCraft test e-mail", &[]), &format!("{works}\n"), Some(&html))
         .await
-        .map_err(|e| ApiError::bad(format!("sending failed: {e:#}")))?;
+        .map_err(|e| ApiError::bad_t("sending failed: {error}", &[("error", &format!("{e:#}"))]))?;
     Ok(Json(json!({ "ok": true, "to": to })))
 }

@@ -193,34 +193,35 @@ pub async fn storage_used(state: &AppState, ws: Uuid, space: Option<Uuid>) -> Ap
 pub async fn check_upload(state: &AppState, ws: Uuid, space: Uuid, filename: &str, size: u64) -> ApiResult<()> {
     let p = upload_policy(state, ws).await?;
     if size > p.max_file_mb * MB {
-        return Err(ApiError::bad(format!("{filename} is larger than {} MB, the largest file this wiki takes", p.max_file_mb)));
+        return Err(ApiError::bad_t("{name} is larger than {max} MB, the largest file this wiki takes", &[("name", &filename), ("max", &p.max_file_mb)]));
     }
     let ext = extension(filename);
     if !p.allowed_types.is_empty() && !p.allowed_types.contains(&ext) {
-        return Err(ApiError::bad(format!("{filename}: only these file types can be uploaded here: {}", p.allowed_types.join(", "))));
+        return Err(ApiError::bad_t(
+            "{name}: only these file types can be uploaded here: {types}",
+            &[("name", &filename), ("types", &p.allowed_types.join(", "))],
+        ));
     }
     if p.blocked_types.contains(&ext) {
-        return Err(ApiError::bad(format!("{filename}: .{ext} files can't be uploaded here")));
+        return Err(ApiError::bad_t("{name}: .{ext} files can't be uploaded here", &[("name", &filename), ("ext", &ext)]));
     }
     let mb = |b: u64| b.div_ceil(MB);
     if p.space_quota_mb > 0 {
         let used = storage_used(state, ws, Some(space)).await?;
         if used + size > p.space_quota_mb * MB {
-            return Err(ApiError::bad(format!(
-                "this space is full: its attachments take {} of {} MB. Delete attachments or ask an admin for more room",
-                mb(used),
-                p.space_quota_mb
-            )));
+            return Err(ApiError::bad_t(
+                "this space is full: its attachments take {used} of {quota} MB. Delete attachments or ask an admin for more room",
+                &[("used", &mb(used)), ("quota", &p.space_quota_mb)],
+            ));
         }
     }
     if p.workspace_quota_mb > 0 {
         let used = storage_used(state, ws, None).await?;
         if used + size > p.workspace_quota_mb * MB {
-            return Err(ApiError::bad(format!(
-                "the wiki is full: attachments take {} of {} MB. Delete attachments or ask an admin for more room",
-                mb(used),
-                p.workspace_quota_mb
-            )));
+            return Err(ApiError::bad_t(
+                "the wiki is full: attachments take {used} of {quota} MB. Delete attachments or ask an admin for more room",
+                &[("used", &mb(used)), ("quota", &p.workspace_quota_mb)],
+            ));
         }
     }
     Ok(())
@@ -334,7 +335,7 @@ pub async fn upload(
     let mut ids = Vec::new();
     while let Some(field) = mp.next_field().await.map_err(|e| ApiError::bad(format!("multipart: {e}")))? {
         let Some(name) = field.file_name().map(String::from) else { continue };
-        let data = field.bytes().await.map_err(|e| ApiError::bad(format!("upload failed: {e}")))?;
+        let data = field.bytes().await.map_err(|e| ApiError::bad_t("upload failed: {error}", &[("error", &e)]))?;
         check_upload(&state, user.workspace_id, space, &clean_filename(&name), data.len() as u64).await?;
         if let Some(sig) = crate::antivirus::screen(&state, &data).await? {
             crate::audit::log(
@@ -347,7 +348,10 @@ pub async fn upload(
                 serde_json::json!({"file": clean_filename(&name), "signature": sig}),
             )
             .await;
-            return Err(ApiError::bad(format!("{}: the virus scanner found {sig}; the file was refused", clean_filename(&name))));
+            return Err(ApiError::bad_t(
+                "{name}: the virus scanner found {signature}; the file was refused",
+                &[("name", &clean_filename(&name)), ("signature", &sig)],
+            ));
         }
         ids.push(store_attachment(&state, user.workspace_id, page_id, Some(user.id), &name, data, None, None).await?);
     }
@@ -378,7 +382,7 @@ pub async fn upload_comment_image(
     let p = Principal::load(&state, Some(user.clone())).await?;
     let (_, space) = require_page(&state, &p, page_id, Need::Comment).await?;
     let field = mp.next_field().await.map_err(|e| ApiError::bad(format!("multipart: {e}")))?.ok_or_else(|| ApiError::bad("no file in request"))?;
-    let data = field.bytes().await.map_err(|e| ApiError::bad(format!("upload failed: {e}")))?;
+    let data = field.bytes().await.map_err(|e| ApiError::bad_t("upload failed: {error}", &[("error", &e)]))?;
     let ext = match data.as_ref() {
         [0x89, b'P', b'N', b'G', ..] => "png",
         [0xFF, 0xD8, 0xFF, ..] => "jpg",
@@ -399,7 +403,7 @@ pub async fn upload_comment_image(
             serde_json::json!({"file": name, "signature": sig}),
         )
         .await;
-        return Err(ApiError::bad(format!("the virus scanner found {sig}; the image was refused")));
+        return Err(ApiError::bad_t("the virus scanner found {signature}; the image was refused", &[("signature", &sig)]));
     }
     let id = store_attachment(&state, user.workspace_id, page_id, Some(user.id), &name, data, None, None).await?;
     Ok((StatusCode::CREATED, Json(serde_json::json!({ "id": id, "filename": name, "url": format!("/api/attachments/{id}/content") }))))

@@ -1684,7 +1684,14 @@ async fn interface_language() {
     let (st, ws) = app.put(&owner, "/admin/workspace", json!({"defaultLanguage": "DE"})).await;
     assert_eq!(st, 200, "{ws}");
     assert_eq!(ws["defaultLanguage"], "de");
-    assert_eq!(app.put(&owner, "/admin/workspace", json!({"defaultLanguage": "tlh"})).await.0, 400);
+    // a refusal with placeholders: English message, plus the template and its values for the browser's catalogs
+    let (st, err) = app.put(&owner, "/admin/workspace", json!({"defaultLanguage": "tlh"})).await;
+    assert_eq!(st, 400);
+    assert_eq!(err["error"], "bad_request");
+    assert_eq!(err["template"], "language must be one of {known}");
+    let known = err["vars"]["known"].as_str().unwrap();
+    assert!(known.contains("de") && known.contains("fr"), "{err}");
+    assert_eq!(err["message"], format!("language must be one of {known}"));
     assert_eq!(app.get(&member, "/me").await.1["workspace"]["defaultLanguage"], "de");
     // … and the person's own choice, which an empty value clears
     assert_eq!(app.put(&member, "/me/profile", json!({"language": "fr"})).await.0, 200);

@@ -55,7 +55,7 @@ fn parse_day(s: &Option<String>) -> ApiResult<Option<chrono::NaiveDate>> {
         .iter()
         .find_map(|f| chrono::NaiveDate::parse_from_str(s, f).ok())
         .map(Some)
-        .ok_or_else(|| ApiError::bad(format!("“{s}” isn't a date (YYYY-MM-DD)")))
+        .ok_or_else(|| ApiError::bad_t("“{value}” isn't a date (YYYY-MM-DD)", &[("value", &s)]))
 }
 
 /// Task assignees from a report filter: user ids, `me` (`@me`, `currentUser()`), or the user

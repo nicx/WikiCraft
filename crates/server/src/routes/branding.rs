@@ -65,7 +65,7 @@ pub fn clean_language(s: &str) -> ApiResult<Option<String>> {
     if s.is_empty() {
         return Ok(None);
     }
-    if LANGUAGES.contains(&s.as_str()) { Ok(Some(s)) } else { Err(ApiError::bad(format!("language must be one of {}", LANGUAGES.join(", ")))) }
+    if LANGUAGES.contains(&s.as_str()) { Ok(Some(s)) } else { Err(ApiError::bad_t("language must be one of {known}", &[("known", &LANGUAGES.join(", "))])) }
 }
 
 /// How dates are written: the reader's browser locale, or a fixed pattern.
@@ -97,7 +97,7 @@ pub async fn rename(State(state): State<AppState>, CurrentUser(admin): CurrentUs
     }
     if let Some(f) = &req.date_format {
         if !DATE_FORMATS.contains(&f.as_str()) {
-            return Err(ApiError::bad(format!("dateFormat must be one of {}", DATE_FORMATS.join(", "))));
+            return Err(ApiError::bad_t("dateFormat must be one of {known}", &[("known", &DATE_FORMATS.join(", "))]));
         }
         changed.insert("dateFormat".into(), json!(f));
     }

@@ -1568,7 +1568,7 @@ pub async fn put_restrictions(
         for kind in ["view", "edit"] {
             let entries: Vec<&RestrictionEntry> = req.restrictions.iter().filter(|r| r.kind == kind).collect();
             if !entries.is_empty() && !entries.iter().any(|r| p.matches(&r.subject_type, r.subject_id)) {
-                return Err(ApiError::bad(format!("you must keep {kind} access for yourself")));
+                return Err(ApiError::bad(if kind == "view" { "you must keep view access for yourself" } else { "you must keep edit access for yourself" }));
             }
         }
     }

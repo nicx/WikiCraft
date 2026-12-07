@@ -67,7 +67,7 @@ pub async fn add_options(
     confirm_recent(&state, &user, &headers, req.password.as_deref()).await?;
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM passkeys WHERE user_id = $1").bind(user.id).fetch_one(&state.db).await?;
     if count >= MAX_PASSKEYS {
-        return Err(ApiError::bad(format!("at most {MAX_PASSKEYS} passkeys; remove one first")));
+        return Err(ApiError::bad_t("at most {max} passkeys; remove one first", &[("max", &MAX_PASSKEYS)]));
     }
     let rp = rp(&state)?;
     let challenge = webauthn::challenge();
@@ -128,7 +128,7 @@ pub async fn add(
         return Err(ApiError::bad("this passkey setup belongs to another sign-in"));
     }
     let challenge = unb64(data["challenge"].as_str().unwrap_or_default()).map_err(|_| ApiError::bad("invalid setup"))?;
-    let bad = |e: anyhow::Error| ApiError::bad(format!("the passkey couldn't be checked: {e}"));
+    let bad = |e: anyhow::Error| ApiError::bad_t("the passkey couldn't be checked: {error}", &[("error", &e)]);
     let client = unb64(&req.credential.response.client_data_json).map_err(bad)?;
     let att = unb64(&req.credential.response.attestation_object).map_err(bad)?;
     let cred = webauthn::verify_registration(&rp(&state)?, &challenge, &client, &att).map_err(bad)?;
@@ -253,7 +253,7 @@ pub struct Assertion {
 /// Checks a passkey answer; returns (user, whether the person was verified). `for_user`: the
 /// passkey must be theirs (second step).
 pub async fn verify(state: &AppState, challenge: &[u8], a: &Assertion, for_user: Option<Uuid>) -> ApiResult<(Uuid, bool)> {
-    let bad = |e: anyhow::Error| ApiError::bad(format!("the passkey couldn't be checked: {e}"));
+    let bad = |e: anyhow::Error| ApiError::bad_t("the passkey couldn't be checked: {error}", &[("error", &e)]);
     let id = unb64(&a.raw_id).map_err(bad)?;
     let row: Option<(Uuid, Uuid, Vec<u8>, i64)> =
         sqlx::query_as("SELECT id, user_id, public_key, sign_count FROM passkeys WHERE credential_id = $1").bind(&id).fetch_optional(&state.db).await?;

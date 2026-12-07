@@ -25,7 +25,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const text = await res.text()
   const data = text ? JSON.parse(text) : undefined
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error ?? 'error', serverText(data?.message ?? res.statusText))
+    throw new ApiError(res.status, data?.error ?? 'error', serverText(data?.message ?? res.statusText, data?.template, data?.vars))
   }
   return data as T
 }

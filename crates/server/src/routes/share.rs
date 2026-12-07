@@ -267,7 +267,7 @@ pub async fn put_settings(
                         let mb = val
                             .as_u64()
                             .filter(|m| *m <= cap)
-                            .ok_or_else(|| ApiError::bad(format!("maxFileMb must be 0 (the server's limit) to {cap} (WIKICRAFT_MAX_UPLOAD_MB)")))?;
+                            .ok_or_else(|| ApiError::bad_t("maxFileMb must be 0 (the server's limit) to {cap} (WIKICRAFT_MAX_UPLOAD_MB)", &[("cap", &cap)]))?;
                         set.insert("attachmentMaxMb".into(), json!(mb));
                     }
                     "blockedTypes" | "allowedTypes" => {
@@ -275,11 +275,13 @@ pub async fn put_settings(
                         set.insert(if k == "blockedTypes" { "attachmentBlockedTypes" } else { "attachmentAllowedTypes" }.into(), json!(types));
                     }
                     "spaceQuotaMb" | "workspaceQuotaMb" => {
-                        let mb =
-                            val.as_u64().filter(|m| *m <= 100_000_000).ok_or_else(|| ApiError::bad(format!("{k} must be 0 (no limit) or a number of MB")))?;
+                        let mb = val
+                            .as_u64()
+                            .filter(|m| *m <= 100_000_000)
+                            .ok_or_else(|| ApiError::bad_t("{setting} must be 0 (no limit) or a number of MB", &[("setting", &k)]))?;
                         set.insert(k.clone(), json!(mb));
                     }
-                    other => return Err(ApiError::bad(format!("unknown attachment setting {other}"))),
+                    other => return Err(ApiError::bad_t("unknown attachment setting {setting}", &[("setting", &other)])),
                 }
             }
             sqlx::query("UPDATE workspaces SET settings = settings || $2 WHERE id = $1")
@@ -323,7 +325,10 @@ pub async fn put_settings(
             continue;
         }
         let (Some(key), Some(v)) = (SWITCHES.iter().find(|k| *k == key), v.as_bool()) else {
-            return Err(ApiError::bad(format!("unknown setting {key} (expected true/false for one of {})", SWITCHES.join(", "))));
+            return Err(ApiError::bad_t(
+                "unknown setting {setting} (expected true/false for one of {known})",
+                &[("setting", &key), ("known", &SWITCHES.join(", "))],
+            ));
         };
         sqlx::query("UPDATE workspaces SET settings = settings || jsonb_build_object($2::text, $3::boolean) WHERE id = $1")
             .bind(user.workspace_id)

@@ -37,7 +37,8 @@ openapi test and the `/features` / `/me` expectations break when you only add so
   `web/src/locales/messages.json`; commit it.
 - The catalogs also hold server texts: e-mails (`crate::i18n::tr`) and literal error messages
   (`ApiError::bad("…")`, `NotFound("page")`), which `extract` finds in `crates/server/src`. A new
-  or changed literal error message needs translations too.
+  or changed literal error message needs translations too. For a message with values, use
+  `ApiError::bad_t("… {name} …", &[("name", &value)])` (`conflict_t`, `denied_t`), not `format!`.
 - **Add the German and the French translation** to `de.json` and `fr.json` in the same PR. Both
   catalogs are complete, and `node scripts/i18n.mjs check de fr` must stay at 100%.
 - Catalog format: one-space indentation, entries **in the order of `messages.json`** (insert a new

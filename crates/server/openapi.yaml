@@ -32,6 +32,14 @@ components:
         error: &id001
           type: string
         message: *id001
+        template:
+          type: string
+          description: the message with {name} placeholders, as a key of the interface catalogs (only some messages)
+        vars:
+          type: object
+          additionalProperties:
+            type: string
+          description: values of the template's placeholders
     User:
       type: object
       properties:

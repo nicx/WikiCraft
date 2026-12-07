@@ -2,6 +2,7 @@
 // Confluence exports. A part that fails is sent again (with growing pauses); choosing the same
 // file again after a reload carries on where the upload stopped.
 import { ApiError, api } from './api'
+import { serverText } from './i18n'
 
 export interface UploadState {
   id: string
@@ -45,7 +46,7 @@ async function putPart(id: string, n: number, data: Blob, signal: AbortSignal): 
   const res = await fetch(`/api/uploads/${id}/parts/${n}`, { method: 'PUT', headers: { 'x-wikicraft': '1' }, body: data, credentials: 'same-origin', signal })
   const text = await res.text()
   const body = text ? JSON.parse(text) : undefined
-  if (!res.ok) throw new ApiError(res.status, body?.error ?? 'error', body?.message ?? res.statusText)
+  if (!res.ok) throw new ApiError(res.status, body?.error ?? 'error', serverText(body?.message ?? res.statusText, body?.template, body?.vars))
   return body as UploadState
 }
 

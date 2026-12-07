@@ -60,8 +60,12 @@ export function t(key: string, vars?: Record<string, unknown>): string {
 }
 
 /** A message from the server (an error) in the interface language, when the catalog has it.
- *  `scripts/i18n.mjs extract` collects the server's literal messages; built ones stay English. */
-export function serverText(message: string): string {
+ *  `scripts/i18n.mjs extract` collects the server's literal messages and the templates of its
+ *  `bad_t` / `conflict_t` / `denied_t` errors, which come with their `vars`; others stay English. */
+export function serverText(message: string, template?: unknown, vars?: unknown): string {
+  if (typeof template === 'string' && typeof catalog[template] === 'string') {
+    return t(template, vars && typeof vars === 'object' ? (vars as Record<string, unknown>) : undefined)
+  }
   const entry = catalog[message]
   return typeof entry === 'string' ? entry : message
 }

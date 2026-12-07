@@ -60,7 +60,7 @@ pub struct HookInput {
 
 fn check_format(f: Option<&str>) -> ApiResult<()> {
     match f {
-        Some(f) if !FORMATS.contains(&f) => Err(ApiError::bad(format!("unknown format {f}; known: {}", FORMATS.join(", ")))),
+        Some(f) if !FORMATS.contains(&f) => Err(ApiError::bad_t("unknown format {format}; known: {known}", &[("format", &f), ("known", &FORMATS.join(", "))])),
         _ => Ok(()),
     }
 }
@@ -75,14 +75,14 @@ async fn space_id(state: &AppState, ws: Uuid, key: Option<&str>) -> ApiResult<Op
                 .bind(k.trim())
                 .fetch_optional(&state.db)
                 .await?;
-            id.map(|i| Some(Some(i))).ok_or_else(|| ApiError::bad(format!("unknown space {k}")))
+            id.map(|i| Some(Some(i))).ok_or_else(|| ApiError::bad_t("unknown space {key}", &[("key", &k)]))
         }
     }
 }
 
 fn check_events(events: &[String]) -> ApiResult<()> {
     match events.iter().find(|e| !EVENTS.contains(&e.as_str())) {
-        Some(e) => Err(ApiError::bad(format!("unknown event {e}; known: {}", EVENTS.join(", ")))),
+        Some(e) => Err(ApiError::bad_t("unknown event {event}; known: {known}", &[("event", &e), ("known", &EVENTS.join(", "))])),
         None => Ok(()),
     }
 }

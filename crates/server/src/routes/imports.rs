@@ -33,7 +33,7 @@ pub(crate) async fn receive_upload(state: &AppState, mp: &mut Multipart) -> ApiR
             let mut f = tokio::fs::File::create(&p).await.map_err(|e| ApiError::Internal(e.into()))?;
             let mut total: u64 = 0;
             let max = state.config.max_upload_mb * 1024 * 1024;
-            while let Some(chunk) = field.chunk().await.map_err(|e| ApiError::bad(format!("upload failed: {e}")))? {
+            while let Some(chunk) = field.chunk().await.map_err(|e| ApiError::bad_t("upload failed: {error}", &[("error", &e)]))? {
                 total += chunk.len() as u64;
                 if total > max {
                     drop(f);
@@ -122,7 +122,7 @@ pub async fn analyze_file(state: &AppState, user: &User, path: PathBuf) -> ApiRe
     let p = path.clone();
     let res = tokio::task::spawn_blocking(move || importer::analyze(&p)).await.map_err(|e| ApiError::Internal(e.into()))?;
     let _ = tokio::fs::remove_file(&path).await;
-    let mut report = res.map_err(|e| ApiError::bad(format!("could not read export: {e:#}")))?;
+    let mut report = res.map_err(|e| ApiError::bad_t("could not read export: {error}", &[("error", &format!("{e:#}"))]))?;
     // spaces imported before: an update import can bring them up to date instead of duplicating them
     if let Some(spaces) = report["spaces"].as_array_mut() {
         for s in spaces {
@@ -207,10 +207,10 @@ pub async fn retry_job(State(state): State<AppState>, CurrentUser(user): Current
     }
     let mut input: Value = sqlx::query_scalar("SELECT input FROM jobs WHERE id = $1").bind(id).fetch_one(&state.db).await?;
     if needs_upload && input.get("upload").and_then(Value::as_str).is_none() {
-        return Err(ApiError::Conflict(format!(
-            "the uploaded file is gone (it is kept {} days after a failure); upload it again",
-            crate::jobs::RETRY_UPLOAD_DAYS
-        )));
+        return Err(ApiError::conflict_t(
+            "the uploaded file is gone (it is kept {days} days after a failure); upload it again",
+            &[("days", &crate::jobs::RETRY_UPLOAD_DAYS)],
+        ));
     }
     if job.kind == "import.confluence"
         && let Some(o) = input.as_object_mut()
@@ -341,7 +341,7 @@ async fn import_markdown(state: &AppState, user: &User, path: &std::path::Path, 
         })
         .await
         .map_err(|e| ApiError::Internal(e.into()))?
-        .map_err(|e| ApiError::bad(format!("invalid zip: {e}")))?;
+        .map_err(|e| ApiError::bad_t("invalid zip: {error}", &[("error", &e)]))?;
     } else {
         files.push((filename.to_string(), Bytes::from(tokio::fs::read(path).await.map_err(|e| ApiError::Internal(e.into()))?)));
     }
@@ -364,7 +364,10 @@ async fn import_markdown(state: &AppState, user: &User, path: &std::path::Path, 
         for (img, bytes) in converted.media {
             extracted += bytes.len();
             if extracted > MAX_EXTRACTED {
-                return Err(ApiError::bad(format!("the Word files hold more than {} MB of images; import them in smaller batches", MAX_EXTRACTED >> 20)));
+                return Err(ApiError::bad_t(
+                    "the Word files hold more than {mb} MB of images; import them in smaller batches",
+                    &[("mb", &(MAX_EXTRACTED >> 20))],
+                ));
             }
             files.push((format!("{name}.media/{img}"), Bytes::from(bytes)));
         }

@@ -45,13 +45,13 @@ function keysOf(file) {
 
 // Server texts (crates/server/src): e-mails (`tr(lang, "…")`, `tr_n(lang, "…", n, …)`) and
 // literal error messages (`ApiError::bad("…")`, `Conflict("…".into())`, `NotFound("page")` →
-// "page not found"), which the browser translates when it shows them. Messages built with
-// `format!` stay English.
+// "page not found") and templates with placeholders (`ApiError::bad_t("{name} …", &[…])`),
+// which the browser translates when it shows them. Messages built with `format!` stay English.
 const serverRoot = path.join(root, '..', '..', 'crates', 'server', 'src')
 const STR = '"((?:[^"\\\\]|\\\\.)*)"'
 const SERVER_PATTERNS = [
   [new RegExp(`\\btr(?:_n)?\\(\\s*[\\w.&]+\\s*,\\s*${STR}`, 'g'), (s) => s],
-  [new RegExp(`ApiError::(?:bad|BadRequest|Conflict|Denied)\\(\\s*${STR}`, 'g'), (s) => s],
+  [new RegExp(`ApiError::(?:bad|BadRequest|Conflict|Denied|bad_t|conflict_t|denied_t)\\(\\s*${STR}`, 'g'), (s) => s],
   [new RegExp(`ApiError::NotFound\\(\\s*${STR}\\s*\\)`, 'g'), (s) => `${s} not found`],
   [new RegExp(`#\\[error\\(${STR}\\)\\]`, 'g'), (s) => (s.includes('{') ? null : s)],
 ]

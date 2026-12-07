@@ -108,13 +108,13 @@ pub async fn put_part(
         return Ok(Json(up));
     }
     if n > up.parts {
-        return Err(ApiError::Conflict(format!("part {} comes next", up.parts)));
+        return Err(ApiError::conflict_t("part {n} comes next", &[("n", &up.parts)]));
     }
     let len = body.len() as i64;
     let rest = up.size - up.received;
     // every part is full-sized except the last
     if len == 0 || len > rest || (len < up.part_size as i64 && len != rest) {
-        return Err(ApiError::bad(format!("part {n} must have {} bytes", rest.min(up.part_size as i64))));
+        return Err(ApiError::bad_t("part {n} must have {bytes} bytes", &[("n", &n), ("bytes", &rest.min(up.part_size as i64))]));
     }
     state.blobs.put_key(&part_key(id, n), body).await.map_err(ApiError::Internal)?;
     let row = sqlx::query_as::<_, UploadState>(sqlx::AssertSqlSafe(format!(
@@ -146,7 +146,7 @@ async fn discard(state: &AppState, id: Uuid, parts: i32) {
 /// The finished upload as one local file (the caller removes it).
 async fn assemble(state: &AppState, up: &UploadState) -> ApiResult<PathBuf> {
     if !up.complete {
-        return Err(ApiError::Conflict(format!("the upload isn't finished: {} of {} bytes", up.received, up.size)));
+        return Err(ApiError::conflict_t("the upload isn't finished: {received} of {size} bytes", &[("received", &up.received), ("size", &up.size)]));
     }
     let path = state.config.upload_dir().join(format!("{}.upload", new_id()));
     let mut f = tokio::fs::File::create(&path).await.map_err(|e| ApiError::Internal(e.into()))?;
@@ -226,7 +226,7 @@ async fn claim(state: &AppState, user: &User, id: Uuid) -> ApiResult<UploadState
     }
     let up = load(state, user, id).await?;
     if !up.complete {
-        return Err(ApiError::Conflict(format!("the upload isn't finished: {} of {} bytes", up.received, up.size)));
+        return Err(ApiError::conflict_t("the upload isn't finished: {received} of {size} bytes", &[("received", &up.received), ("size", &up.size)]));
     }
     Err(ApiError::Conflict("this upload is being imported already".into()))
 }

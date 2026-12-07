@@ -268,12 +268,12 @@ pub async fn create(State(state): State<AppState>, CurrentUser(user): CurrentUse
             .fetch_optional(&state.db)
             .await?;
     if let Some(n) = former {
-        return Err(ApiError::Conflict(format!("the key {key} was used by the space “{n}” and still links there")));
+        return Err(ApiError::conflict_t("the key {key} was used by the space “{name}” and still links there", &[("key", &key), ("name", &n)]));
     }
     if let Some(t) = req.template.as_deref().filter(|t| !t.is_empty())
         && !crate::routes::space_templates::exists(t)
     {
-        return Err(ApiError::bad(format!("unknown space template {t}")));
+        return Err(ApiError::bad_t("unknown space template {template}", &[("template", &t)]));
     }
     let defaults = new_space_defaults(&state, user.workspace_id).await?;
     let default_role = req.default_role.clone().unwrap_or_else(|| defaults.default_role.clone());
@@ -377,7 +377,7 @@ pub async fn copy(
             .fetch_optional(&state.db)
             .await?;
     if let Some(n) = former {
-        return Err(ApiError::Conflict(format!("the key {new_key} was used by the space “{n}” and still links there")));
+        return Err(ApiError::conflict_t("the key {key} was used by the space “{name}” and still links there", &[("key", &new_key), ("name", &n)]));
     }
     let space =
         create_space(&state, user.workspace_id, Some(user.id), &new_key, name, src.description.as_deref(), src.icon.as_deref(), &src.default_role, None)
@@ -517,7 +517,7 @@ pub async fn create_space(
     .fetch_one(&state.db)
     .await
     .map_err(|e| match ApiError::from(e) {
-        ApiError::Conflict(_) => ApiError::Conflict(format!("a space with key {key} already exists")),
+        ApiError::Conflict(_) => ApiError::conflict_t("a space with key {key} already exists", &[("key", &key)]),
         other => other,
     })?;
     Ok(row)
@@ -674,7 +674,7 @@ pub fn clean_look(v: &Value) -> ApiResult<Value> {
                     out.insert(k.clone(), json!(true));
                 }
             }
-            other => return Err(ApiError::bad(format!("unknown look setting {other}"))),
+            other => return Err(ApiError::bad_t("unknown look setting {setting}", &[("setting", &other)])),
         }
     }
     Ok(Value::Object(out))
@@ -702,7 +702,7 @@ pub fn clean_shortcuts(list: Vec<Shortcut>) -> ApiResult<Value> {
         let web = (lower.starts_with("https://") || lower.starts_with("http://")) && url.len() <= 2000;
         let internal = url.starts_with('/') && !url.starts_with("//") && !url.contains('\\') && url.len() <= 500;
         if !(web || internal) || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
-            return Err(ApiError::bad(format!("“{title}”: the link must be a web address (https://…) or a path in this wiki (/pages/…)")));
+            return Err(ApiError::bad_t("“{title}”: the link must be a web address (https://…) or a path in this wiki (/pages/…)", &[("title", &title)]));
         }
         out.push(json!({ "title": title, "url": url }));
     }
@@ -722,7 +722,7 @@ async fn rename_key(state: &AppState, ws: Uuid, space: Uuid, old: &str, new: &st
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(name) = taken {
-        return Err(ApiError::Conflict(format!("the key {new} is (or was) used by the space “{name}”")));
+        return Err(ApiError::conflict_t("the key {key} is (or was) used by the space “{name}”", &[("key", &new), ("name", &name)]));
     }
     // renaming back to a former key drops that alias
     sqlx::query("DELETE FROM space_key_aliases WHERE workspace_id = $1 AND lower(key) = lower($2)").bind(ws).bind(new).execute(&mut *tx).await?;
@@ -835,7 +835,7 @@ pub async fn set_owner(
         .await?;
     let Some((name, target_role, status)) = target else { return Err(ApiError::bad("unknown person")) };
     if status != "active" {
-        return Err(ApiError::bad(format!("{name} has no active account")));
+        return Err(ApiError::bad_t("{name} has no active account", &[("name", &name)]));
     }
     if target_role == "guest" {
         return Err(ApiError::bad("guests can't own spaces"));

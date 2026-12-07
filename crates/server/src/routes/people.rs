@@ -187,7 +187,7 @@ fn field(v: Option<String>, name: &str, max: usize) -> ApiResult<Option<Option<S
     let Some(v) = v else { return Ok(None) };
     let v = v.trim().to_string();
     if v.chars().count() > max {
-        return Err(ApiError::bad(format!("{name} is longer than {max} characters")));
+        return Err(ApiError::bad_t("{name} is longer than {max} characters", &[("name", &name), ("max", &max)]));
     }
     Ok(Some((!v.is_empty()).then_some(v)))
 }

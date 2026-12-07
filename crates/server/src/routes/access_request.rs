@@ -155,7 +155,7 @@ pub async fn grant(State(state): State<AppState>, CurrentUser(user): CurrentUser
     let mut space_access = false;
     if before.space_role.unwrap_or(Role::None) == Role::None {
         if access.space_role.unwrap_or(Role::None) < Role::Admin {
-            return Err(ApiError::Denied(format!("{} can't open this space; a space admin can add them", target.name)));
+            return Err(ApiError::denied_t("{name} can't open this space; a space admin can add them", &[("name", &target.name)]));
         }
         sqlx::query("INSERT INTO space_permissions (space_id, subject_type, subject_id, role) VALUES ($1, 'user', $2, 'viewer') ON CONFLICT DO NOTHING")
             .bind(space)

@@ -108,7 +108,7 @@ pub async fn restore(State(state): State<AppState>, CurrentUser(user): CurrentUs
         .await?;
     if taken {
         let _ = tokio::fs::remove_file(&path).await;
-        return Err(ApiError::Conflict(format!("a space with key {space_key} already exists; choose another key")));
+        return Err(ApiError::conflict_t("a space with key {key} already exists; choose another key", &[("key", &space_key)]));
     }
     let job = new_id();
     let blob = format!("uploads/{job}.zip");
