@@ -19,6 +19,7 @@ import { common, createLowlight } from 'lowlight'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { Indent } from './Indent'
+import { CellLists } from './CellLists'
 import { AttachmentNode, Anchor, Callout, ChildPages, Column, Columns, CommentMark, DateNode, DecisionItem, DecisionList, Embed, Emoticon, Excerpt, Include, InstructionalText, Issue, Macro, Status, Toc } from './nodes'
 import { CodeBlock } from './CodeBlock'
 import { ImageView } from './ImageView'
@@ -229,6 +230,7 @@ export function contentExtensions(pageId: string, opts: { mention?: Partial<Ment
     withBackground(TableHeader as unknown as typeof TableCell),
     TaskList,
     TaskItem.configure({ nested: true }),
+    CellLists,
     ImageExt.configure({ inline: true, allowBase64: false, pageId }),
     TextStyle,
     Color,

@@ -4,7 +4,7 @@
 
 import { createHmac } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
-import { expect, firefox, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { expect, firefox, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
 
 const OWNER = { name: 'Olivia Owner', email: 'olivia@e2e.test', password: 'correct horse battery' }
 const MEMBER = { name: 'Max Member', email: 'max@e2e.test', password: 'password-123' }
@@ -155,6 +155,57 @@ test('links can be opened, changed and removed while editing', async ({ browser 
   await expect(editor.locator('a')).toHaveCount(0)
   await expect(editor).toContainText('Example site')
   await expect(menu).toBeHidden()
+  await ctx.close()
+})
+
+test('lists go into every selected table cell', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState })
+  const page = await ctx.newPage()
+  await page.goto('/spaces/PRODUCT')
+  const id = await page.evaluate(async () => {
+    const r = await fetch('/api/pages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-wikicraft': '1' }, body: JSON.stringify({ spaceKey: 'PRODUCT', title: 'Team duties' }) })
+    return (await r.json()).id as string
+  })
+  await page.goto(`/pages/${id}`)
+  const editor = page.locator('.ProseMirror[contenteditable="true"]')
+  await expect(editor).toBeVisible({ timeout: 20_000 })
+  await editor.click()
+  await page.keyboard.type('/table', { delay: 30 })
+  await page.keyboard.press('Enter')
+  const cell = (row: number, col: number) => editor.locator('table tr').nth(row).locator('td').nth(col)
+  for (const row of [1, 2]) {
+    for (const col of [0, 1, 2]) {
+      await cell(row, col).click()
+      await page.keyboard.type(`r${row}c${col}`)
+    }
+  }
+  const select = async (from: Locator, to: Locator) => {
+    const a = (await from.boundingBox())!
+    const b = (await to.boundingBox())!
+    await page.mouse.move(a.x + 20, a.y + 15)
+    await page.mouse.down()
+    await page.mouse.move(b.x + 20, b.y + 15, { steps: 6 })
+    await page.mouse.up()
+  }
+  const bullets = page.getByRole('toolbar', { name: 'Formatting' }).getByRole('button', { name: 'Bullet list', exact: true })
+
+  // the third column: both of its cells get a list, the others stay as they are
+  await select(cell(1, 2), cell(2, 2))
+  await expect(editor.locator('td.selectedCell')).toHaveCount(2)
+  await bullets.click()
+  await expect(cell(1, 2).locator('ul > li')).toHaveText('r1c2')
+  await expect(cell(2, 2).locator('ul > li')).toHaveText('r2c2')
+  await expect(editor.locator('td ul')).toHaveCount(2)
+  // again: the lists become paragraphs
+  await bullets.click()
+  await expect(editor.locator('td ul')).toHaveCount(0)
+  await expect(cell(2, 2).locator('p')).toHaveText('r2c2')
+
+  // a whole row, by keyboard
+  await select(cell(1, 0), cell(1, 2))
+  await page.keyboard.press('ControlOrMeta+Shift+7')
+  for (const col of [0, 1, 2]) await expect(cell(1, col).locator('ol > li')).toHaveText(`r1c${col}`)
+  await expect(editor.locator('td ol')).toHaveCount(3)
   await ctx.close()
 })
 

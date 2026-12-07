@@ -109,6 +109,8 @@ does not appear in page versions, copies or exports.
 Tables have a toolbar for rows, columns, header rows, merged cells, cell colours, sorting and the
 width (normal, wide, full). People who only read a page sort a table by clicking a header cell
 (again for the reverse order, a third time for the order as written); the page stays as it is.
+With several cells selected (drag across them), the list buttons and shortcuts put a list into
+each of them.
 The header row of a long table stays in view while you scroll through it. Images can be resized, aligned, captioned, annotated and opened full
 size.
 

@@ -402,7 +402,7 @@ export default function Editor({ pageId, user, editable, onPresence, onSynced, o
                 <TextStyleMenu editor={editor} />
                 <span className="sep" />
                 <button className={`icon-btn ${editor.isActive('heading', { level: 2 }) ? 'active' : ''}`} title={tr('Heading')} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 size={15} /></button>
-                <button className={`icon-btn ${editor.isActive('bulletList') ? 'active' : ''}`} title={tr('Bullet list')} onClick={() => editor.chain().focus().toggleBulletList().run()}><List size={15} /></button>
+                <button className={`icon-btn ${editor.isActive('bulletList') ? 'active' : ''}`} title={tr('Bullet list')} onClick={() => editor.chain().focus().toggleCellLists('bulletList').run() || editor.chain().focus().toggleBulletList().run()}><List size={15} /></button>
                 <button className={`icon-btn ${editor.isActive('link') ? 'active' : ''}`} title={tr('Link')} onClick={setLink}><LinkIcon size={15} /></button>
                 <span className="sep" />
               </>

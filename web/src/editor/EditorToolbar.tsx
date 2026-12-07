@@ -93,9 +93,10 @@ export default function EditorToolbar({ editor, onImage, onLink, onHide }: { edi
       {btn(s.code, t('Inline code'), <Code size={15} />, () => chain().toggleCode().run())}
       <TextStyleMenu editor={editor} />
       <span className="sep" />
-      {btn(s.bullet, t('Bullet list'), <List size={15} />, () => chain().toggleBulletList().run())}
-      {btn(s.ordered, t('Numbered list'), <ListOrdered size={15} />, () => chain().toggleOrderedList().run())}
-      {btn(s.task, t('Task list'), <ListChecks size={15} />, () => chain().toggleTaskList().run())}
+      {/* with table cells selected: a list in each of them */}
+      {btn(s.bullet, t('Bullet list'), <List size={15} />, () => chain().toggleCellLists('bulletList').run() || chain().toggleBulletList().run())}
+      {btn(s.ordered, t('Numbered list'), <ListOrdered size={15} />, () => chain().toggleCellLists('orderedList').run() || chain().toggleOrderedList().run())}
+      {btn(s.task, t('Task list'), <ListChecks size={15} />, () => chain().toggleCellLists('taskList').run() || chain().toggleTaskList().run())}
       <span className="sep" />
       {btn(s.link, t('Link'), <LinkIcon size={15} />, onLink)}
       {btn(false, t('Table'), <Table size={15} />, () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), s.inTable)}
