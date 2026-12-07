@@ -898,17 +898,16 @@ test('a template asks for its variables before creating the page', async ({ brow
   await ctx.close()
 })
 
-test('a draw.io diagram is edited in the draw.io frame and saved with a preview', async ({ browser }) => {
-  const ctx = await browser.newContext({ storageState: ownerState })
-  // a stand-in for diagrams.net that speaks its embed protocol: it asks for the diagram, then
-  // "saves" an edited one and returns a PNG for the export
+/** A stand-in for diagrams.net that speaks its embed protocol: it asks for the diagram, then
+ * "saves" an edited one with the given label and returns a PNG for the export. */
+async function drawioStandIn(ctx: BrowserContext, label: string) {
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
   await ctx.route('https://embed.diagrams.net/**', (route) =>
     route.fulfill({
       contentType: 'text/html',
       body: `<!doctype html><script>
         const send = (m) => parent.postMessage(JSON.stringify(m), '*')
-        const edited = '<mxfile><diagram><mxGraphModel><root><mxCell id="2" value="Checkout service" vertex="1"/></root></mxGraphModel></diagram></mxfile>'
+        const edited = '<mxfile><diagram><mxGraphModel><root><mxCell id="2" value="${label}" vertex="1"/></root></mxGraphModel></diagram></mxfile>'
         addEventListener('message', (e) => {
           const m = JSON.parse(e.data)
           if (m.action === 'load') send({ event: 'save', xml: edited, exit: true })
@@ -918,12 +917,21 @@ test('a draw.io diagram is edited in the draw.io frame and saved with a preview'
       </script>`,
     }),
   )
-  const page = await ctx.newPage()
+}
+
+async function blankPage(page: Page, title: string) {
   await page.goto('/')
-  const id = await page.evaluate(async () => {
-    const r = await fetch('/api/pages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-wikicraft': '1' }, body: JSON.stringify({ spaceKey: 'PRODUCT', title: 'Architecture diagram', blank: true }) })
+  return page.evaluate(async (title) => {
+    const r = await fetch('/api/pages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-wikicraft': '1' }, body: JSON.stringify({ spaceKey: 'PRODUCT', title, blank: true }) })
     return (await r.json()).id as string
-  })
+  }, title)
+}
+
+test('a draw.io diagram is edited in the draw.io frame and saved with a preview', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState })
+  await drawioStandIn(ctx, 'Checkout service')
+  const page = await ctx.newPage()
+  const id = await blankPage(page, 'Architecture diagram')
   await page.goto(`/pages/${id}`)
   const editor = page.locator('.ProseMirror[contenteditable="true"]')
   await expect(editor).toBeVisible({ timeout: 20_000 })
@@ -937,6 +945,38 @@ test('a draw.io diagram is edited in the draw.io frame and saved with a preview'
   await expect
     .poll(async () => page.evaluate(async (pid) => JSON.stringify((await (await fetch(`/api/pages/${pid}`)).json()).content), id), { timeout: 15_000 })
     .toContain('Checkout service')
+  await ctx.close()
+})
+
+test('a draw.io address that redirects (app.diagrams.net) still opens the editor', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState })
+  await drawioStandIn(ctx, 'Payment gateway')
+  // like the real one: app.diagrams.net sends embed mode on to embed.diagrams.net (a navigation,
+  // not a 302: requests after a fulfilled redirect aren't routed to the stand-in)
+  await ctx.route('https://app.diagrams.net/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: `<!doctype html><script>location.replace('https://embed.diagrams.net/' + location.search)</script>` }),
+  )
+  const page = await ctx.newPage()
+  const id = await blankPage(page, 'Payment diagram')
+  const setDrawio = (url: string) =>
+    page.evaluate(async (url) => (await fetch('/api/admin/settings', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-wikicraft': '1' }, body: JSON.stringify({ drawioUrl: url }) })).status, url)
+  expect(await setDrawio('https://app.diagrams.net')).toBe(200)
+  try {
+    await page.goto(`/pages/${id}`)
+    const editor = page.locator('.ProseMirror[contenteditable="true"]')
+    await expect(editor).toBeVisible({ timeout: 20_000 })
+    await editor.click()
+    await page.keyboard.type('/draw.io')
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: /click to edit in draw.io/ }).click()
+    await expect(page.locator('.drawing-block img.drawing-preview')).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('.drawio-modal')).toHaveCount(0)
+    await expect
+      .poll(async () => page.evaluate(async (pid) => JSON.stringify((await (await fetch(`/api/pages/${pid}`)).json()).content), id), { timeout: 15_000 })
+      .toContain('Payment gateway')
+  } finally {
+    expect(await setDrawio('https://embed.diagrams.net')).toBe(200)
+  }
   await ctx.close()
 })
 

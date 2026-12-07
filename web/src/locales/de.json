@@ -661,6 +661,7 @@
  "Draft": "Entwurf",
  "Drafts ({length})": "Entwürfe ({length})",
  "Drag to resize": "Ziehen, um die Größe zu ändern",
+ "draw.io at {address} doesn't answer. Your network or a browser extension may be blocking it, or an administrator can check the draw.io address in Admin → Overview.": "draw.io unter {address} antwortet nicht. Möglicherweise blockiert Ihr Netzwerk oder eine Browsererweiterung es, oder ein Administrator prüft die draw.io-Adresse unter Administration → Übersicht.",
  "Draw.io diagram": "draw.io-Diagramm",
  "draw.io diagram editor": "draw.io-Diagrammeditor",
  "draw.io diagrams": "draw.io-Diagramme",

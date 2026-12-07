@@ -680,6 +680,7 @@
  "Draft": "Brouillon",
  "Drafts ({length})": "Brouillons ({length})",
  "Drag to resize": "Faites glisser pour redimensionner",
+ "draw.io at {address} doesn't answer. Your network or a browser extension may be blocking it, or an administrator can check the draw.io address in Admin → Overview.": "draw.io ne répond pas à l’adresse {address}. Votre réseau ou une extension du navigateur le bloque peut-être, ou un administrateur peut vérifier l’adresse draw.io sous Administration → Vue d’ensemble.",
  "Draw.io diagram": "Diagramme draw.io",
  "draw.io diagram editor": "Éditeur de diagrammes draw.io",
  "draw.io diagrams": "Diagrammes draw.io",

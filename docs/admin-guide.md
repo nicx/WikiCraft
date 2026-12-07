@@ -263,6 +263,12 @@ servers, run draw.io yourself (for example the `jgraph/drawio` container behind 
 set its https address under *Admin → Overview → draw.io diagrams*. An empty address turns
 diagram editing off; existing diagrams stay visible as pictures.
 
+An address that redirects (such as `https://app.diagrams.net`, which sends embed mode on to
+`https://embed.diagrams.net`) works too. When draw.io doesn't answer within 20 seconds, the
+editor says so and can be closed: usually a firewall, proxy or browser extension blocks the
+draw.io address, or nothing runs there. People's browsers must be able to reach it; the
+WikiCraft server itself never contacts draw.io.
+
 ## Issue trackers (Jira, GitHub, GitLab)
 
 Issue chips (`/issue`, a pasted issue address, Confluence's Jira macro) show an issue's title and

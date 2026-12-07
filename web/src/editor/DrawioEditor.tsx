@@ -38,19 +38,28 @@ export default function DrawioEditor({
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [loaded, setLoaded] = useState(false)
+  const [slow, setSlow] = useState(false)
   const pending = useRef<{ xml: string; exit: boolean } | null>(null)
   const origin = new URL(url).origin
+  // where draw.io actually runs: the configured address may redirect (app.diagrams.net and
+  // www.draw.io end up on embed.diagrams.net), so the frame's first message decides
+  const peer = useRef<string | null>(null)
   useEffect(() => {
     ;(document.activeElement as HTMLElement | null)?.blur?.()
-    const post = (msg: object) => frame.current?.contentWindow?.postMessage(JSON.stringify(msg), origin)
+    const post = (msg: object) => frame.current?.contentWindow?.postMessage(JSON.stringify(msg), peer.current ?? origin)
     const onMessage = async (e: MessageEvent) => {
       // only the draw.io frame we opened
-      if (e.origin !== origin || e.source !== frame.current?.contentWindow || typeof e.data !== 'string') return
+      if (e.source !== frame.current?.contentWindow || typeof e.data !== 'string') return
+      if (peer.current ? e.origin !== peer.current : !e.origin.startsWith('https://') && e.origin !== origin) return
       let msg: { event?: string; xml?: string; exit?: boolean; data?: string }
       try {
         msg = JSON.parse(e.data)
       } catch {
         return
+      }
+      if (!peer.current) {
+        if (msg.event !== 'init') return
+        peer.current = e.origin
       }
       if (msg.event === 'init') {
         let xml = initial ?? ''
@@ -84,10 +93,23 @@ export default function DrawioEditor({
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
   }, [origin, initial, source, title, onSave, onClose])
+  // draw.io never answering (blocked by the network or a browser extension, or no draw.io at the
+  // configured address) would leave a spinner without a way out
+  useEffect(() => {
+    if (loaded) return
+    const timer = setTimeout(() => setSlow(true), 20_000)
+    return () => clearTimeout(timer)
+  }, [loaded])
   const params = new URLSearchParams({ embed: '1', proto: 'json', spin: '1', saveAndExit: '1', noExitBtn: '0', libraries: '1', ui: dark ? 'dark' : 'kennedy', lang: (navigator.language || 'en').slice(0, 2) })
   return createPortal(
     <div className="drawing-modal drawio-modal" role="dialog" aria-label={title ? t('Diagram: {title}', { title }) : t('Diagram')}>
-      {!loaded && <div className="drawio-loading"><div className="spinner" />{' '}{t('Loading draw.io…')}</div>}
+      {!loaded && !slow && <div className="drawio-loading"><div className="spinner" />{' '}{t('Loading draw.io…')}</div>}
+      {!loaded && slow && (
+        <div className="drawio-loading drawio-failed" role="alert">
+          <p>{t('draw.io at {address} doesn\'t answer. Your network or a browser extension may be blocking it, or an administrator can check the draw.io address in Admin → Overview.', { address: origin })}</p>
+          <button type="button" className="btn" onClick={onClose}>{t('Close')}</button>
+        </div>
+      )}
       <iframe
         ref={frame}
         title={t('draw.io diagram editor')}
