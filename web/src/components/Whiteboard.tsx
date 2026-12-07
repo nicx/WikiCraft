@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
-import { CaptureUpdateAction, exportToBlob } from '@excalidraw/excalidraw'
+import { CaptureUpdateAction, convertToExcalidrawElements, exportToBlob, FONT_FAMILY, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import type { ExcalidrawElement, FileId } from '@excalidraw/excalidraw/element/types'
 import type { BinaryFileData, Collaborator, DataURL, ExcalidrawImperativeAPI, SocketId } from '@excalidraw/excalidraw/types'
 import { useQueryClient } from '@tanstack/react-query'
+import { StickyNote } from 'lucide-react'
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
 import { api, userColor, type Attachment, type Page, type User } from '../api'
@@ -292,9 +293,46 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
     if (!editing) clearPointer.current()
   }, [editing])
 
+  const addStickyNote = () => {
+    if (!canvas || !editing || !ready) return
+    const state = canvas.getAppState()
+    const { x, y } = viewportCoordsToSceneCoords({
+      clientX: state.offsetLeft + state.width / 2,
+      clientY: state.offsetTop + state.height / 2,
+    }, state)
+    const width = 180
+    const height = 120
+    const placed = canvas.getSceneElementsIncludingDeleted()
+    let left = x - width / 2
+    let top = y - height / 2
+    // Keep successive notes at the same viewport position individually reachable.
+    while (placed.some((element) => !element.isDeleted && element.type === 'rectangle' && element.x === left && element.y === top)) {
+      left += 24
+      top += 24
+    }
+    const note = convertToExcalidrawElements([{
+      type: 'rectangle', x: left, y: top, width, height,
+      backgroundColor: '#e7ae28', strokeColor: '#201704', fillStyle: 'solid', opacity: 100, roughness: 0,
+      label: {
+        text: t('New sticky note'), strokeColor: '#000000', fontFamily: FONT_FAMILY['Liberation Sans'],
+        textAlign: 'center', verticalAlign: 'middle',
+      },
+    }])
+    canvas.setActiveTool({ type: 'selection' })
+    canvas.updateScene({
+      // Unset the new indices so Excalidraw appends the note above existing elements.
+      elements: [...placed, ...note.map((element) => ({ ...element, index: null }))],
+      appState: { selectedElementIds: { [note[0].id]: true } },
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    })
+  }
+
   return (
     <section aria-label={t('Whiteboard')}>
-      {(!connected || error) && <div className="whiteboard-actions" role="status">{error ?? (ready ? t('Reconnecting…') : t('Connecting…'))}</div>}
+      {(editing || !connected || error) && <div className="whiteboard-actions">
+        {editing && <button type="button" className="btn" disabled={!ready} onClick={addStickyNote}><StickyNote size={16} />{' '}{t('Add sticky note')}</button>}
+        {(!connected || error) && <span role="status">{error ?? (ready ? t('Reconnecting…') : t('Connecting…'))}</span>}
+      </div>}
       <div className="whiteboard-canvas" onPointerLeave={() => clearPointer.current()}>
         <DrawingCanvas excalidrawAPI={setCanvas} theme={drawingIsDark() ? 'dark' : 'light'} viewModeEnabled={!editing || !ready}
           onChange={() => change.current()} onPointerUpdate={(event) => pointer.current?.(event)} validateEmbeddable={false} />
