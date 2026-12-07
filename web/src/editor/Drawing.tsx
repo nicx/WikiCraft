@@ -10,6 +10,7 @@ import { Node, mergeAttributes } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { PenTool, Workflow } from 'lucide-react'
 import { api, type Attachment } from '../api'
+import { randomId } from '../upload'
 import { useFeatures } from '../ui'
 import { Lightbox } from './ImageView'
 import { useEditable } from './useEditable'
@@ -42,7 +43,7 @@ function DrawingView({ node, updateAttributes, editor, extension, selected }: Re
     let src: string | null = null
     if (png) {
       // one attachment per drawing; saving again adds a version of it
-      const key = (node.attrs.key as string | null) ?? crypto.randomUUID().slice(0, 8)
+      const key = (node.attrs.key as string | null) ?? randomId(4)
       const form = new FormData()
       form.append('file', new File([png], `${drawio ? 'diagram' : 'drawing'}-${key}.png`, { type: 'image/png' }))
       const rows = await api.upload<Attachment[]>(`/pages/${pageId}/attachments`, form)

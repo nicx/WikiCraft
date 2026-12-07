@@ -15,6 +15,12 @@ export interface UploadState {
   complete: boolean
 }
 
+/** Random hex string for file names. Unlike `crypto.randomUUID`, this also works on plain HTTP
+ * (not a secure context), where wikis on a local network are often served. */
+export function randomId(bytes = 16) {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 const STORE = 'wikicraft.uploads'
 const RETRIES = 8
 

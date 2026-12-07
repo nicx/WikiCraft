@@ -9,6 +9,7 @@ import { WebsocketProvider } from 'y-websocket'
 import { api, userColor, type Attachment, type Page, type User } from '../api'
 import DrawingCanvas, { drawingIsDark } from '../editor/DrawingCanvas'
 import { t } from '../i18n'
+import { randomId } from '../upload'
 import WhiteboardTimer from './WhiteboardTimer'
 
 const ELEMENT = 'element:'
@@ -189,7 +190,7 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
         const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
         const blob = new Blob([bytes], { type: `image/${extension}` })
         const form = new FormData()
-        form.append('file', blob, `whiteboard-image-${crypto.randomUUID()}.${extension}`)
+        form.append('file', blob, `whiteboard-image-${randomId()}.${extension}`)
         const [attachment] = await api.upload<Attachment[]>(`/pages/${page.id}/attachments`, form)
         if (abort.signal.aborted || board !== current) return
         knownFiles.set(file.id, attachment.filename)
