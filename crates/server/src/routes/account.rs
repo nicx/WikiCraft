@@ -13,6 +13,7 @@ use crate::app::{AppState, new_id};
 use crate::audit;
 use crate::auth::{CurrentUser, create_session, hash_password, random_token, require_admin, token_hash};
 use crate::error::{ApiError, ApiResult};
+use crate::i18n::{tr, tr_n};
 use crate::routes::auth::{validate_email, validate_password};
 
 const RESET_HOURS: i32 = 1;
@@ -90,14 +91,17 @@ pub async fn forgot(State(state): State<AppState>, Json(req): Json<ForgotRequest
     }
     let token = issue_token(&state, id, "password_reset", None, RESET_HOURS).await?;
     let url = format!("{}/reset-password?token={token}", base(&state));
+    let lang = crate::i18n::user_language(&state, id).await;
     let (text, html) = crate::mail::action_mail(
-        &format!("Hi {name},"),
-        "Someone (hopefully you) asked to reset the password of your WikiCraft account.",
-        "Choose a new password",
+        lang,
+        &tr(lang, "Hi {name},", &[("name", name.as_str())]),
+        &tr(lang, "Someone (hopefully you) asked to reset the password of your WikiCraft account.", &[]),
+        &tr(lang, "Choose a new password", &[]),
         &url,
-        "The link is valid for one hour and can be used once. If you didn't ask for this, ignore this e-mail — your password stays the same.",
+        &tr(lang, "The link is valid for one hour and can be used once. If you didn't ask for this, ignore this e-mail — your password stays the same.", &[]),
     );
-    crate::mail::queue(&state, &email, "Reset your WikiCraft password", &text, Some(&html)).await.map_err(ApiError::Internal)?;
+    let subject = tr(lang, "Reset your WikiCraft password", &[]);
+    crate::mail::queue(&state, &email, &subject, &text, Some(&html)).await.map_err(ApiError::Internal)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -186,16 +190,19 @@ pub async fn invite(State(state): State<AppState>, CurrentUser(admin): CurrentUs
     let token = issue_token(&state, id, "invite", Some(admin.id), INVITE_DAYS * 24).await?;
     let url = format!("{}/accept-invite?token={token}", base(&state));
     let workspace: String = sqlx::query_scalar("SELECT name FROM workspaces WHERE id = $1").bind(admin.workspace_id).fetch_one(&state.db).await?;
+    // the invitee has no language of their own yet: the workspace's
+    let lang = crate::i18n::workspace_language(&state, admin.workspace_id).await;
+    let vars = [("name", admin.name.as_str()), ("workspace", workspace.as_str())];
     let (text, html) = crate::mail::action_mail(
-        "Hi,",
-        &format!("{} invited you to join {workspace} on WikiCraft, the team wiki.", admin.name),
-        "Accept the invitation",
+        lang,
+        &tr(lang, "Hi,", &[]),
+        &tr(lang, "{name} invited you to join {workspace} on WikiCraft, the team wiki.", &vars),
+        &tr(lang, "Accept the invitation", &[]),
         &url,
-        &format!("The invitation is valid for {INVITE_DAYS} days."),
+        &tr_n(lang, "The invitation is valid for {count} days.", INVITE_DAYS.into(), &[]),
     );
-    let emailed = crate::mail::queue(&state, &email, &format!("{} invited you to {workspace} on WikiCraft", admin.name), &text, Some(&html))
-        .await
-        .map_err(ApiError::Internal)?;
+    let subject = tr(lang, "{name} invited you to {workspace} on WikiCraft", &vars);
+    let emailed = crate::mail::queue(&state, &email, &subject, &text, Some(&html)).await.map_err(ApiError::Internal)?;
     audit::log(&state, admin.workspace_id, Some(admin.id), "user.invited", Some("user"), Some(id), json!({"email": email, "role": role})).await;
     Ok((StatusCode::CREATED, Json(json!({ "id": id, "inviteUrl": url, "emailed": emailed }))))
 }
@@ -292,7 +299,7 @@ pub struct SignupRequest {
 
 /// `POST /api/auth/signup {email}` — mails a confirmation link (the invitation page) to new
 /// addresses at an allowed domain. Answers the same for every address.
-pub async fn signup(State(state): State<AppState>, Json(req): Json<SignupRequest>) -> ApiResult<StatusCode> {
+pub async fn signup(State(state): State<AppState>, headers: HeaderMap, Json(req): Json<SignupRequest>) -> ApiResult<StatusCode> {
     let Some((ws, workspace, domains)) = signup_workspace(&state).await? else { return Err(ApiError::bad("sign-up is not open")) };
     if !signup_possible(&state) || domains.is_empty() {
         return Err(ApiError::bad("sign-up is not open; ask an admin for an invitation"));
@@ -336,14 +343,22 @@ pub async fn signup(State(state): State<AppState>, Json(req): Json<SignupRequest
         .execute(&state.db)
         .await?;
     let url = format!("{}/accept-invite?token={token}", base(&state));
+    // the language of the browser that asked, else the workspace's
+    let lang = match crate::i18n::from_accept_language(headers.get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok())) {
+        Some(l) => l,
+        None => crate::i18n::workspace_language(&state, ws).await,
+    };
+    let vars = [("workspace", workspace.as_str())];
     let (text, html) = crate::mail::action_mail(
-        "Hi,",
-        &format!("someone (hopefully you) asked to join {workspace} on WikiCraft with this address. Confirm it to choose your name and password."),
-        "Confirm your e-mail",
+        lang,
+        &tr(lang, "Hi,", &[]),
+        &tr(lang, "Someone (hopefully you) asked to join {workspace} on WikiCraft with this address. Confirm it to choose your name and password.", &vars),
+        &tr(lang, "Confirm your e-mail", &[]),
         &url,
-        &format!("The link is valid for {SIGNUP_HOURS} hours. If you didn't ask for this, ignore this e-mail."),
+        &tr_n(lang, "The link is valid for {count} hours. If you didn't ask for this, ignore this e-mail.", SIGNUP_HOURS.into(), &[]),
     );
-    crate::mail::queue(&state, &email, &format!("Confirm your e-mail to join {workspace}"), &text, Some(&html)).await.map_err(ApiError::Internal)?;
+    let subject = tr(lang, "Confirm your e-mail to join {workspace}", &vars);
+    crate::mail::queue(&state, &email, &subject, &text, Some(&html)).await.map_err(ApiError::Internal)?;
     audit::log(&state, ws, None, "user.signup_requested", None, None, json!({"email": email})).await;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -519,10 +534,16 @@ pub async fn mail_test(State(state): State<AppState>, CurrentUser(user): Current
         Some(t) => validate_email(&t)?,
         None => user.email.clone().ok_or_else(|| ApiError::bad("your account has no e-mail address"))?,
     };
-    let html = crate::mail::layout("Test e-mail", "<p>E-mail delivery from WikiCraft works.</p>", "Sent from the admin console.");
+    let lang = crate::i18n::user_language(&state, user.id).await;
+    let works = tr(lang, "E-mail delivery from WikiCraft works.", &[]);
+    let html = crate::mail::layout(
+        &tr(lang, "Test e-mail", &[]),
+        &format!("<p>{}</p>", crate::mail::esc(&works)),
+        &crate::mail::esc(&tr(lang, "Sent from the admin console.", &[])),
+    );
     state
         .mailer
-        .send_now(&to, "WikiCraft test e-mail", "E-mail delivery from WikiCraft works.\n", Some(&html))
+        .send_now(&to, &tr(lang, "WikiCraft test e-mail", &[]), &format!("{works}\n"), Some(&html))
         .await
         .map_err(|e| ApiError::bad(format!("sending failed: {e:#}")))?;
     Ok(Json(json!({ "ok": true, "to": to })))

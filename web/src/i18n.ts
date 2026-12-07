@@ -59,6 +59,13 @@ export function t(key: string, vars?: Record<string, unknown>): string {
   return msg.replace(/\{(\w+)\}/g, (m, name: string) => (name in vars ? String(vars[name] ?? '') : m))
 }
 
+/** A message from the server (an error) in the interface language, when the catalog has it.
+ *  `scripts/i18n.mjs extract` collects the server's literal messages; built ones stay English. */
+export function serverText(message: string): string {
+  const entry = catalog[message]
+  return typeof entry === 'string' ? entry : message
+}
+
 /** A supported language code for `tag` (`de-CH` → `de`), or undefined. */
 export function supported(tag: string | null | undefined): string | undefined {
   if (!tag) return undefined

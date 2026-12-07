@@ -1,4 +1,5 @@
-// Interface messages: every `t('…')` in src (also when imported as `tr` / `_t`).
+// Interface messages: every `t('…')` in src (also when imported as `tr` / `_t`), plus the
+// server's e-mail texts and error messages (see `serverKeys`).
 //   node scripts/i18n.mjs extract        writes src/locales/messages.json (the sorted keys)
 //   node scripts/i18n.mjs check [code…]  lists keys missing from (and unused in) catalogs; exit 1 if any
 // Catalogs are src/locales/<code>.json; English needs entries only for plural forms.
@@ -42,7 +43,40 @@ function keysOf(file) {
   return out
 }
 
-const keys = [...new Set(files(root).flatMap(keysOf))].sort((a, b) => a.localeCompare(b))
+// Server texts (crates/server/src): e-mails (`tr(lang, "…")`, `tr_n(lang, "…", n, …)`) and
+// literal error messages (`ApiError::bad("…")`, `Conflict("…".into())`, `NotFound("page")` →
+// "page not found"), which the browser translates when it shows them. Messages built with
+// `format!` stay English.
+const serverRoot = path.join(root, '..', '..', 'crates', 'server', 'src')
+const STR = '"((?:[^"\\\\]|\\\\.)*)"'
+const SERVER_PATTERNS = [
+  [new RegExp(`\\btr(?:_n)?\\(\\s*[\\w.&]+\\s*,\\s*${STR}`, 'g'), (s) => s],
+  [new RegExp(`ApiError::(?:bad|BadRequest|Conflict|Denied)\\(\\s*${STR}`, 'g'), (s) => s],
+  [new RegExp(`ApiError::NotFound\\(\\s*${STR}\\s*\\)`, 'g'), (s) => `${s} not found`],
+  [new RegExp(`#\\[error\\(${STR}\\)\\]`, 'g'), (s) => (s.includes('{') ? null : s)],
+]
+const unescapeRust = (s) => s.replace(/\\\n\s*/g, '').replace(/\\(["\\'])/g, '$1').replace(/\\n/g, '\n').replace(/\\t/g, '\t')
+
+function rustFiles(dir, out = []) {
+  for (const f of fs.readdirSync(dir)) {
+    const p = path.join(dir, f)
+    if (fs.statSync(p).isDirectory()) rustFiles(p, out)
+    else if (p.endsWith('.rs')) out.push(p)
+  }
+  return out
+}
+
+function serverKeys(file) {
+  const src = fs.readFileSync(file, 'utf8')
+  const out = []
+  for (const [re, key] of SERVER_PATTERNS) for (const m of src.matchAll(re)) {
+    const k = key(unescapeRust(m[1]))
+    if (k) out.push(k)
+  }
+  return out
+}
+
+const keys = [...new Set([...files(root).flatMap(keysOf), ...rustFiles(serverRoot).flatMap(serverKeys)])].sort((a, b) => a.localeCompare(b))
 const [cmd, ...codes] = process.argv.slice(2)
 
 if (cmd === 'extract') {

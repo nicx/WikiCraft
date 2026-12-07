@@ -35,6 +35,9 @@ openapi test and the `/features` / `/me` expectations break when you only add so
   Use whole sentences with `{placeholders}`, not sentences glued together from pieces.
 - After adding, changing or removing texts, run `node scripts/i18n.mjs extract`. That regenerates
   `web/src/locales/messages.json`; commit it.
+- The catalogs also hold server texts: e-mails (`crate::i18n::tr`) and literal error messages
+  (`ApiError::bad("…")`, `NotFound("page")`), which `extract` finds in `crates/server/src`. A new
+  or changed literal error message needs translations too.
 - **Add the German and the French translation** to `de.json` and `fr.json` in the same PR. Both
   catalogs are complete, and `node scripts/i18n.mjs check de fr` must stay at 100%.
 - Catalog format: one-space indentation, entries **in the order of `messages.json`** (insert a new

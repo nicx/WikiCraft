@@ -1,5 +1,5 @@
 // Typed client for the WikiCraft REST API.
-import { locale as uiLocale, t } from './i18n'
+import { locale as uiLocale, serverText, t } from './i18n'
 
 export class ApiError extends Error {
   status: number
@@ -12,7 +12,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { 'x-wikicraft': '1' }
+  const headers: Record<string, string> = { 'x-wikicraft': '1', 'accept-language': uiLocale() }
   let payload: BodyInit | undefined
   if (body instanceof FormData) {
     payload = body
@@ -25,7 +25,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const text = await res.text()
   const data = text ? JSON.parse(text) : undefined
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error ?? 'error', data?.message ?? res.statusText)
+    throw new ApiError(res.status, data?.error ?? 'error', serverText(data?.message ?? res.statusText))
   }
   return data as T
 }

@@ -18,6 +18,7 @@ pub mod error;
 pub mod export;
 pub mod extract;
 pub mod html_import;
+pub mod i18n;
 pub mod importer;
 pub mod includes;
 pub mod jobs;

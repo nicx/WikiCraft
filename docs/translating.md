@@ -37,5 +37,17 @@ Code wraps interface text in `t()` (`import { t } from '../i18n'`): `t('Saved')`
 pieces glued together, so pass names and numbers as placeholders instead of splitting a sentence
 around them.
 
-Not translated yet: e-mails, messages that come from the server (most error messages), and texts
-inside exports (PDF/Word headings and footers).
+The catalogs also hold texts from the server, which `extract` finds in `crates/server/src`:
+
+- **E-mails** (invitations, password resets, notification summaries, the admin test mail) call
+  `tr(lang, "…", &[("name", …)])` or, with `{count}`, `tr_n(…)` (`crates/server/src/i18n.rs`). The
+  server builds the catalogs into its binary, so a changed translation needs a new build. An e-mail
+  is written in the recipient's own language, else the workspace's default language, else English
+  (sign-up confirmations: the language of the browser that asked). A new language catalog must also
+  be added to `CATALOGS` in `i18n.rs` for e-mails.
+- **Error messages** written as a literal (`ApiError::bad("title is required")`,
+  `ApiError::NotFound("page")` → `page not found`) are translated by the browser when it shows
+  them. Messages built with `format!` stay English, and API clients always get English.
+
+Not translated yet: server messages built from pieces (`format!`), and texts inside exports
+(PDF/Word headings and footers).

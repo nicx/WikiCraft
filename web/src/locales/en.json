@@ -35,6 +35,10 @@
   "one": "{count} result",
   "other": "{count} results"
  },
+ "{count} updates in WikiCraft": {
+  "one": "{count} update in WikiCraft",
+  "other": "{count} updates in WikiCraft"
+ },
  "{count} views": {
   "one": "{count} view",
   "other": "{count} views"
@@ -66,6 +70,14 @@
  "Include the {count} child pages and everything below": {
   "one": "Include the child page and everything below",
   "other": "Include the {count} child pages and everything below"
+ },
+ "The invitation is valid for {count} days.": {
+  "one": "The invitation is valid for {count} day.",
+  "other": "The invitation is valid for {count} days."
+ },
+ "The link is valid for {count} hours. If you didn't ask for this, ignore this e-mail.": {
+  "one": "The link is valid for {count} hour. If you didn't ask for this, ignore this e-mail.",
+  "other": "The link is valid for {count} hours. If you didn't ask for this, ignore this e-mail."
  },
  "Viewed by {count} people": {
   "one": "Viewed by {count} person",

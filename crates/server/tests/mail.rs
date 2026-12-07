@@ -232,3 +232,53 @@ async fn open_signup_for_allowed_domains() {
     tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     assert_eq!(count_mails(&email, "Confirm your e-mail").await, 1);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mails_are_written_in_the_recipients_language() {
+    if reqwest::get(format!("{MAILPIT}/api/v1/info")).await.is_err() {
+        eprintln!("skipping: mailpit not running");
+        return;
+    }
+    let app = common::spawn_with(|c| c.smtp_url = Some("smtp://127.0.0.1:11025".into())).await;
+    let owner = app.setup().await;
+    let tag = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
+    let invitee = format!("lea-{tag}@acme.test");
+
+    // someone without a language of their own gets the workspace's
+    assert_eq!(app.put(&owner, "/admin/workspace", json!({"defaultLanguage": "fr"})).await.0, 200);
+    let (st, inv) = app.post(&owner, "/users/invite", json!({"email": invitee, "role": "member"})).await;
+    assert_eq!(st, 201, "{inv}");
+    let text = mail_to(&invitee, "vous invite à rejoindre Acme").await;
+    assert!(
+        text.contains("Owner vous invite à rejoindre Acme sur WikiCraft, le wiki d’équipe.") && text.contains("L’invitation est valable 7 jours."),
+        "{text}"
+    );
+
+    // their own language wins once they chose one
+    let token = token_in(&text, "/accept-invite");
+    let lea = client();
+    let (st, body) = app.post(&lea, "/auth/accept-invite", json!({"token": token, "name": "Lea", "password": "first-pass-1"})).await;
+    assert_eq!(st, 200, "{body}");
+    assert_eq!(app.put(&lea, "/me/profile", json!({"language": "de"})).await.0, 200);
+    assert_eq!(app.post(&client(), "/auth/forgot", json!({"email": invitee})).await.0, 204);
+    let text = mail_to(&invitee, "Setzen Sie Ihr WikiCraft-Passwort zurück").await;
+    assert!(text.starts_with("Hallo Lea,") && text.contains("Jemand (hoffentlich Sie)"), "{text}");
+
+    // notification digests too
+    let lea_id = app.get(&lea, "/me").await.1["user"]["id"].as_str().unwrap().to_string();
+    app.post(&owner, "/spaces", json!({"key": "LANG", "name": "Lang"})).await;
+    let (st, _) = app
+        .post(
+            &owner,
+            "/pages",
+            json!({"spaceKey": "LANG", "title": "Plan", "content": {"type": "doc", "content": [{"type": "paragraph", "content": [
+                {"type": "mention", "attrs": {"id": lea_id, "label": "Lea"}}
+            ]}]}}),
+        )
+        .await;
+    assert_eq!(st, 201);
+    sqlx::query("UPDATE notifications SET created_at = now() - interval '5 minutes'").execute(&app.state.db).await.unwrap();
+    assert_eq!(wikicraft::mail::digests(&app.state).await.unwrap(), 1);
+    let text = mail_to(&invitee, "hat Sie auf „Plan“ erwähnt").await;
+    assert!(text.contains("Owner hat Sie auf „Plan“ erwähnt") && text.contains("Sie erhalten diese E-Mails für ungelesene Benachrichtigungen."), "{text}");
+}

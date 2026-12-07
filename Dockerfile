@@ -17,6 +17,8 @@ RUN if [ -n "$FEATURES" ]; then apt-get update && apt-get install -y --no-instal
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+# translations of e-mails, built into the binary (crates/server/src/i18n.rs)
+COPY web/src/locales ./web/src/locales
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release -p wikicraft --features "$FEATURES" && cp target/release/wikicraft /wikicraft

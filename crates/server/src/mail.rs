@@ -16,6 +16,7 @@ use uuid::Uuid;
 use crate::app::{AppState, new_id};
 use crate::authz::{Principal, page_access};
 use crate::config::Config;
+use crate::i18n::{tr, tr_n};
 
 const MAX_ATTEMPTS: i32 = 8;
 /// Notifications read within this delay don't produce an e-mail.
@@ -228,27 +229,32 @@ pub async fn digests(state: &AppState) -> anyhow::Result<usize> {
             .fetch_one(&state.db)
             .await?;
         let p = Principal::load(state, Some(user)).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+        let lang = crate::i18n::user_language(state, user_id).await;
         let mut lines: Vec<(String, String, Option<String>)> = Vec::new();
         for n in &items {
             let Some(page) = n.page_id else { continue };
             if !page_access(state, &p, page).await.map(|(a, _)| a.view).unwrap_or(false) {
                 continue;
             }
-            let who = n.actor_name.clone().unwrap_or_else(|| "Someone".into());
+            let who = n.actor_name.clone().unwrap_or_else(|| tr(lang, "Someone", &[]));
             let title = n.page_title.clone().unwrap_or_default();
+            let vars = [("who", who.as_str()), ("title", title.as_str())];
             let what = match n.kind.as_str() {
-                "page_mention" => format!("{who} mentioned you on “{title}”"),
-                "mention" => format!("{who} mentioned you in a comment on “{title}”"),
-                "comment" => format!("{who} commented on “{title}”"),
-                "reply" => format!("{who} replied to your comment on “{title}”"),
-                "page_updated" => format!("{who} updated “{title}”"),
-                "page_created" => format!("{who} created “{title}”"),
-                "share" => format!("{who} shared “{title}” with you"),
-                "like" => format!("{who} liked “{title}”"),
-                "verification_request" => format!("{who} asked you to review and verify “{title}”"),
-                "access_request" => format!("{who} asked for access to “{title}”"),
-                "access_granted" => format!("{who} gave you access to “{title}”"),
-                "task_due" => format!("Your task is due: “{}” on “{title}”", n.data.get("text").and_then(Value::as_str).unwrap_or("")),
+                "page_mention" => tr(lang, "{who} mentioned you on “{title}”", &vars),
+                "mention" => tr(lang, "{who} mentioned you in a comment on “{title}”", &vars),
+                "comment" => tr(lang, "{who} commented on “{title}”", &vars),
+                "reply" => tr(lang, "{who} replied to your comment on “{title}”", &vars),
+                "page_updated" => tr(lang, "{who} updated “{title}”", &vars),
+                "page_created" => tr(lang, "{who} created “{title}”", &vars),
+                "share" => tr(lang, "{who} shared “{title}” with you", &vars),
+                "like" => tr(lang, "{who} liked “{title}”", &vars),
+                "verification_request" => tr(lang, "{who} asked you to review and verify “{title}”", &vars),
+                "access_request" => tr(lang, "{who} asked for access to “{title}”", &vars),
+                "access_granted" => tr(lang, "{who} gave you access to “{title}”", &vars),
+                "task_due" => {
+                    let task = n.data.get("text").and_then(Value::as_str).unwrap_or("");
+                    tr(lang, "Your task is due: “{task}” on “{title}”", &[("task", task), ("title", title.as_str())])
+                }
                 other => format!("{who}: {other} on “{title}”"),
             };
             let anchor = n.data.get("commentId").and_then(Value::as_str).map(|c| format!("#comment-{c}")).unwrap_or_default();
@@ -258,8 +264,9 @@ pub async fn digests(state: &AppState) -> anyhow::Result<usize> {
             continue;
         }
         let first = &items[0];
-        let subject = if lines.len() == 1 { lines[0].0.clone() } else { format!("{} updates in WikiCraft", lines.len()) };
-        let mut text = format!("Hi {},\n\n", first.user_name);
+        let subject = if lines.len() == 1 { lines[0].0.clone() } else { tr_n(lang, "{count} updates in WikiCraft", lines.len() as i64, &[]) };
+        let greeting = tr(lang, "Hi {name},", &[("name", first.user_name.as_str())]);
+        let mut text = format!("{greeting}\n\n");
         let mut html = String::new();
         for (what, url, excerpt) in &lines {
             text.push_str(&format!("• {what}\n  {url}\n"));
@@ -274,11 +281,13 @@ pub async fn digests(state: &AppState) -> anyhow::Result<usize> {
                 excerpt.as_deref().map(|e| format!("<div style=\"color:#555;margin-top:4px\">{}</div>", esc(e))).unwrap_or_default()
             ));
         }
-        text.push_str(&format!("You get these e-mails for unread notifications. Change this in your settings: {base}/settings\n"));
+        let why = tr(lang, "You get these e-mails for unread notifications.", &[]);
+        let settings = format!("{base}/settings");
+        text.push_str(&format!("{why} {}\n", tr(lang, "Change this in your settings: {url}", &[("url", settings.as_str())])));
         let html = layout(
             &subject,
-            &format!("<p>Hi {},</p><table style=\"width:100%;border-collapse:collapse\">{html}</table>", esc(&first.user_name)),
-            &format!("You get these e-mails for unread notifications. <a href=\"{base}/settings\">Change e-mail settings</a>."),
+            &format!("<p>{}</p><table style=\"width:100%;border-collapse:collapse\">{html}</table>", esc(&greeting)),
+            &format!("{} <a href=\"{}\">{}</a>", esc(&why), esc(&settings), esc(&tr(lang, "Change e-mail settings", &[]))),
         );
         if queue(state, first.email.as_deref().unwrap_or_default(), &subject, &text, Some(&html)).await? {
             mails += 1;
@@ -302,17 +311,18 @@ pub fn layout(title: &str, body: &str, footer: &str) -> String {
     )
 }
 
-/// A call-to-action e-mail (invitation, password reset): returns (text, html).
-pub fn action_mail(greeting: &str, intro: &str, button: &str, url: &str, outro: &str) -> (String, String) {
+/// A call-to-action e-mail (invitation, password reset) in `lang`: returns (text, html).
+pub fn action_mail(lang: &str, greeting: &str, intro: &str, button: &str, url: &str, outro: &str) -> (String, String) {
     let text = format!("{greeting}\n\n{intro}\n\n{button}: {url}\n\n{outro}\n");
     let html = layout(
         button,
         &format!(
-            "<p>{}</p><p>{}</p><p style=\"margin:24px 0\"><a href=\"{}\" style=\"background:#2563eb;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600\">{}</a></p><p style=\"color:#555;font-size:13px\">Or open this link: <br><a href=\"{2}\" style=\"color:#1d4ed8;word-break:break-all\">{2}</a></p>",
+            "<p>{}</p><p>{}</p><p style=\"margin:24px 0\"><a href=\"{}\" style=\"background:#2563eb;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600\">{}</a></p><p style=\"color:#555;font-size:13px\">{}<br><a href=\"{2}\" style=\"color:#1d4ed8;word-break:break-all\">{2}</a></p>",
             esc(greeting),
             esc(intro),
             esc(url),
-            esc(button)
+            esc(button),
+            esc(&tr(lang, "Or open this link:", &[]))
         ),
         &esc(outro),
     );
