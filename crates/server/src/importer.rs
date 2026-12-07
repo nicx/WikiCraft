@@ -1095,7 +1095,8 @@ async fn sync_page(
         .await?;
     sqlx::query(
         "UPDATE pages SET title = $2, content = $3, text_content = $4, ydoc = $5, version = $6, updated_by = $7, updated_at = COALESCE($8, now()),
-                deleted_at = NULL, deleted_by = NULL, archived_at = CASE WHEN $9 THEN COALESCE(archived_at, now()) ELSE archived_at END
+                deleted_at = NULL, deleted_by = NULL, archived_at = CASE WHEN $9 THEN COALESCE(archived_at, now()) ELSE archived_at END,
+                full_width = COALESCE($10, full_width)
           WHERE id = $1",
     )
     .bind(id)
@@ -1107,6 +1108,7 @@ async fn sync_page(
     .bind(updated_by)
     .bind(updated_at)
     .bind(pg.status == ContentStatus::Archived && archived_at.is_none())
+    .bind(pg.full_width)
     .execute(&mut *tx)
     .await?;
     crate::routes::tasks::index_page(&mut *tx, id, &doc).await?;
@@ -1179,9 +1181,9 @@ async fn import_page(
         // tree; drafts become their author's private drafts; trashed pages go to the trash, each
         // with its own time (restoring one doesn't bring back others) that starts the retention
         // period now, so admins get the full period to look through them
-        "INSERT INTO pages (id, workspace_id, space_id, parent_id, kind, title, position, content, text_content, ydoc, version, status, page_status, created_by, created_at, updated_by, updated_at, source_ref, archived_at, draft, deleted_at, deleted_by)
+        "INSERT INTO pages (id, workspace_id, space_id, parent_id, kind, title, position, content, text_content, ydoc, version, status, page_status, created_by, created_at, updated_by, updated_at, source_ref, archived_at, draft, deleted_at, deleted_by, full_width)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, COALESCE($15, now()), $16, COALESCE($17, now()), $18,
-                 CASE WHEN $12 = 'archived' THEN COALESCE($17, now()) END, $19, CASE WHEN $20 THEN clock_timestamp() END, CASE WHEN $20 THEN $21::uuid END)",
+                  CASE WHEN $12 = 'archived' THEN COALESCE($17, now()) END, $19, CASE WHEN $20 THEN clock_timestamp() END, CASE WHEN $20 THEN $21::uuid END, $22)",
     )
     .bind(id)
     .bind(ws)
@@ -1204,6 +1206,7 @@ async fn import_page(
     .bind(pg.status == ContentStatus::Draft)
     .bind(pg.status == ContentStatus::Deleted)
     .bind(actor)
+    .bind(pg.full_width.unwrap_or(false))
     .execute(&mut *tx)
     .await?;
     let mut last_version = 0;

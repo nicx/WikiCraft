@@ -202,6 +202,50 @@ async fn imports_cloud_csv_export() {
     assert!(tree["nodes"].as_array().unwrap().len() >= 2_100);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn preserves_confluence_page_width() {
+    let fixture = |version: u32, width: &str| {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let spaces = "spaceid,spacekey,spacename,homepage\n1,WIDTH,Page widths,10\n";
+        let content = format!(
+            "contentid,contenttype,title,content_status,version,spaceid,pageid,pluginkey\n\
+             10,PAGE,Published width,current,{version},1,,\n\
+             11,PAGE,Legacy width,current,1,1,,\n\
+             12,PAGE,No published width,current,1,1,,\n\
+             20,CUSTOM,content-appearance-published,current,1,1,10,example:content-property\n\
+             21,CUSTOM,content-appearance-draft,current,1,1,10,example:content-property\n\
+             22,CUSTOM,content-appearance-draft,current,1,1,12,example:content-property\n"
+        );
+        let bodies = format!(
+            "contentid,bodytypeid,body\n10,2,<p>Published</p>\n11,2,<p>Legacy</p>\n12,2,<p>Default</p>\n\
+             20,1,\"\"\"{width}\"\"\"\n21,1,\"\"\"default\"\"\"\n22,1,\"\"\"full-width\"\"\"\n"
+        );
+        for (name, contents) in [
+            ("spaces.csv", spaces),
+            ("content.csv", &content),
+            ("bodycontent.csv", &bodies),
+            ("contentproperties.csv", "contentid,propertyname,stringval\n11,contentAppearance,full-width\n"),
+        ] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(contents.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    };
+    let app = common::spawn().await;
+    let c = app.setup().await;
+    import(&app, &c, fixture(1, "max"), json!({})).await;
+    let (_, tree) = app.get(&c, "/spaces/WIDTH/tree").await;
+    let nodes = tree["nodes"].as_array().unwrap();
+    let path = |title: &str| format!("/pages/{}", nodes.iter().find(|node| node["title"] == title).unwrap()["id"].as_str().unwrap());
+    for (title, wide) in [("Published width", true), ("Legacy width", true), ("No published width", false)] {
+        let (_, page) = app.get(&c, &path(title)).await;
+        assert_eq!(page["fullWidth"], wide, "{title}");
+    }
+    import(&app, &c, fixture(2, "default"), json!({"update": true})).await;
+    let (_, page) = app.get(&c, &path("Published width")).await;
+    assert_eq!(page["fullWidth"], false);
+}
+
 /// A minimal classic XML export (`entities.xml`) built from `(class, id, properties)`; a
 /// property value starting with `@Class:` is a reference to another object.
 fn entities_zip(objects: &[(&str, &str, &[(&str, &str)])]) -> Vec<u8> {
