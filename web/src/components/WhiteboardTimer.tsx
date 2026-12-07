@@ -31,7 +31,8 @@ export default function WhiteboardTimer({ pageId, editing }: { pageId: string; e
   const { data: timer, error } = useQuery({
     queryKey,
     queryFn: () => sampleTimer(api.get<TimerSnapshot>(path)),
-    refetchInterval: 2500,
+    // poll quickly while a countdown is on; idle boards only need to notice a start
+    refetchInterval: (query) => (['running', 'paused'].includes(query.state.data?.status ?? '') ? 2500 : 5000),
     retry: false,
   })
   const command = useMutation({

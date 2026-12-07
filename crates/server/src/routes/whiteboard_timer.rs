@@ -114,7 +114,7 @@ pub async fn command(
     let mut timer: Timer =
         sqlx::query_as("SELECT revision, remaining_ms, ends_at FROM whiteboard_timers WHERE page_id = $1 FOR UPDATE").bind(id).fetch_one(&mut *tx).await?;
     if req.revision != timer.revision {
-        return Err(ApiError::conflict_t("The timer changed. Try again.", &[]));
+        return Err(ApiError::Conflict("The timer changed. Try again.".into()));
     }
     // Take the database time after locking so a concurrent command cannot advance the clock for this command.
     let now: DateTime<Utc> = sqlx::query_scalar("SELECT clock_timestamp()").fetch_one(&mut *tx).await?;
@@ -128,7 +128,7 @@ pub async fn command(
             if current.status == Status::Running { (0, Some(now + Duration::milliseconds(extended))) } else { (extended, None) }
         }
         (Action::Reset, _) => (0, None),
-        _ => return Err(ApiError::conflict_t("The timer changed. Try again.", &[])),
+        _ => return Err(ApiError::Conflict("The timer changed. Try again.".into())),
     };
     timer.revision += 1;
     timer.remaining_ms = remaining_ms;
