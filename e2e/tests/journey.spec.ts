@@ -1747,7 +1747,10 @@ test('the high-contrast theme meets WCAG AAA contrast (7:1) on the main screens'
     if (url === pageUrl) {
       await expect(page.locator('.ProseMirror')).toContainText('iOS app', { timeout: 20_000 })
       await colleague.goto(pageUrl)
-      await expect(page.locator('.presence-avatar').getByText('FF', { exact: true })).toBeVisible()
+      // the colleague's presence arrives only once their editor has connected and synced: slow on a loaded CI runner.
+      // Pages of earlier tests may still be open on this page, so Fiona can show up more than once.
+      await expect(colleague.locator('.ProseMirror')).toContainText('iOS app', { timeout: 20_000 })
+      await expect(page.locator('.presence-avatar').getByText('FF', { exact: true }).first()).toBeVisible({ timeout: 20_000 })
     } else await expect(page.locator('.sidebar')).toBeVisible()
     await page.waitForLoadState('networkidle').catch(() => {})
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('contrast')
