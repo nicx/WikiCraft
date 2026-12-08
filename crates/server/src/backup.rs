@@ -1,7 +1,7 @@
 //! Backup and restore of a whole installation, for disaster recovery and for moving to another
 //! server or storage (local disk ⇄ S3):
 //!
-//! * `wikicraft backup <file>` writes one zip: a consistent snapshot of every table (`COPY` inside
+//! * `wikicraft backup <file>` writes one zip: a consistent snapshot of durable content (`COPY` inside
 //!   one repeatable-read, read-only transaction, so it can run while people work) and every
 //!   stored file the snapshot refers to (content-addressed, so files added later don't matter).
 //! * `wikicraft restore <file>` loads it into an empty database and the configured file storage:
@@ -98,6 +98,10 @@ pub async fn backup(config: &Config, out: &Path) -> anyhow::Result<Manifest> {
     };
     let mut tables = Vec::new();
     for name in &names {
+        // Restore starts without active workshop rounds or their private drafts.
+        if matches!(name.as_str(), "whiteboard_note_rounds" | "whiteboard_private_notes") {
+            continue;
+        }
         if name == VECTORS && vector_dims.is_none() {
             continue;
         }

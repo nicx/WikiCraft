@@ -106,6 +106,21 @@ Everyone who can read the board sees the shared time, including people who join 
 or reconnect. The timer keeps running if you close the board; it is separate from the drawing and
 does not appear in page versions, copies or exports.
 
+For a private round, choose **Anonymous reveal** or **Reveal with names** under **Workshop** before
+starting. Choose **Add private sticky note** to place a note in the middle of your view. Double-click
+to edit its text, drag the note to move it, and use its selection handles and the properties panel
+to resize and style it. Changes save automatically. The lock marks a private note. Only you see your saved notes and their
+positions until reveal, even after reloading. **Add sticky note** still adds a visible note directly
+to the board. The facilitator (or a space admin with edit access) can **Reveal all notes** or cancel
+and discard the round. While a private round is open, participants' cursors are hidden so pointer
+movements do not give away where they are writing. Saved notes keep their style and position in
+both reveal modes, except that notes from different participants at exactly the same position
+are shifted slightly so they can be picked up. Other overlaps are unchanged.
+In a named reveal, the author's name appears above the top-right corner without changing the note text.
+**Go to revealed notes** brings them into view. Once revealed, they belong to the board and its
+history, copies and exports. Unrevealed drafts are not included in WikiCraft backups and expire after
+seven days without draft changes.
+
 Tables have a toolbar for rows, columns, header rows, merged cells, cell colours, sorting and the
 width (normal, wide, full). People who only read a page sort a table by clicking a header cell
 (again for the reverse order, a third time for the order as written); the page stays as it is.

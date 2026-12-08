@@ -838,12 +838,20 @@ a.menu-item { color: inherit; text-decoration: none; }
 .whiteboard-timer-status .timer-remaining { font-variant-numeric: tabular-nums; font-weight: 650; }
 .workshop-trigger { list-style: none; }
 .workshop-trigger::-webkit-details-marker { display: none; }
-.workshop-panel { width: min(100%, 19rem); min-width: 0; padding: 12px; }
+.workshop-panel { width: min(100%, 21rem); min-width: 0; padding: 12px; }
 .workshop-panel-title { margin-bottom: 8px; font-weight: 650; }
-.workshop-timer-form { display: grid; justify-items: start; gap: 8px; }
-.workshop-timer-form label, .workshop-timer-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
-.workshop-timer-form .timer-duration { width: 5em; }
-.workshop-timer-form + .workshop-timer-buttons:not(:empty) { margin-top: 8px; }
+.workshop-start-form { display: grid; justify-items: start; gap: 8px; }
+.workshop-start-form label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; width: 100%; }
+.workshop-start-form .timer-duration { width: 5em; }
+.workshop-start-form :is(input, select) { max-width: 100%; }
+.workshop-timer-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.workshop-start-form + .workshop-timer-buttons:not(:empty) { margin-top: 8px; }
+.workshop-private-notes { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
+.workshop-private-notes p { margin: 0 0 8px; }
+.workshop-cancel-confirmation { margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+.whiteboard-private-lock { position: absolute; display: grid; place-items: center; width: 22px; height: 22px; margin: 0 0 0 -22px; transform-origin: top right; color: #fff; background: #4338a8; border-radius: 5px; box-shadow: 0 0 0 1px #fff; pointer-events: none; z-index: 2; }
+.whiteboard-sticky-author { position: absolute; padding: 2px 5px; transform-origin: top left; color: #4338a8; background: #fff; border: 1px solid #4338a8; border-radius: 4px; font-size: 12px; line-height: 1.2; white-space: nowrap; pointer-events: none; z-index: 2; }
+.whiteboard-with-private-drafts :is([data-testid="copyAsPng"], [data-testid="copyAsSvg"], [data-testid="copyText"], [data-testid="addToLibrary"], [data-testid="command-palette-button"]) { display: none; }
 .whiteboard-canvas { position: relative; isolation: isolate; height: max(360px, 68dvh); min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; }
 .whiteboard-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--bg); pointer-events: none; }
 /* link preview cards */
