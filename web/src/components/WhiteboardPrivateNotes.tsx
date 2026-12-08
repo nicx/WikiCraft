@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api'
 import { t } from '../i18n'
@@ -24,19 +24,27 @@ export function usePrivateNotes(pageId: string, userId: string | undefined, edit
   const qc = useQueryClient()
   const toast = useToast()
   const path = `/pages/${pageId}/private-notes`
-  const queryKey = ['whiteboard-private-notes', pageId, userId]
+  const queryKey = useMemo(() => ['whiteboard-private-notes', pageId, userId], [pageId, userId])
+  const refresh = useCallback(async () => {
+    // A lifecycle event can arrive while the initial, now outdated GET is in flight.
+    await qc.cancelQueries({ queryKey })
+    await qc.invalidateQueries({ queryKey })
+  }, [qc, queryKey])
   const query = useQuery({
     queryKey,
     queryFn: () => api.get<Round | null>(path),
     enabled: !!userId && editing,
     retry: false,
-    refetchInterval: (q) => q.state.data?.status === 'open' || q.state.data?.status === 'revealing' ? 2000 : 5000,
   })
   const command = useMutation({
     mutationFn: (input: Command) => api.post<Round | null>(path, input),
-    onSuccess: async (round) => {
-      await qc.cancelQueries({ queryKey })
-      qc.setQueryData(queryKey, round)
+    onSuccess: async (round, input) => {
+      if (input.action === 'save' || input.action === 'delete') {
+        qc.setQueryData<Round | null>(queryKey, (current) => current?.status === 'open' && round?.status === 'open' &&
+          current.id === input.roundId && round.id === input.roundId ? round : current)
+      } else {
+        await refresh()
+      }
     },
     onError: (e) => {
       toast(e instanceof ApiError ? e.message : t('Could not update private notes'))
@@ -44,7 +52,7 @@ export function usePrivateNotes(pageId: string, userId: string | undefined, edit
     },
   })
   const denied = query.error instanceof ApiError && [401, 403, 404].includes(query.error.status)
-  return { round: !denied && editing ? query.data : undefined, busy: command.isPending, command }
+  return { round: !denied && editing ? query.data : undefined, busy: command.isPending, command, refresh }
 }
 
 export type PrivateNotes = ReturnType<typeof usePrivateNotes>

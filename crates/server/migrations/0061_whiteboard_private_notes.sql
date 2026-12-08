@@ -15,6 +15,10 @@ CREATE TABLE whiteboard_private_notes (
     id uuid NOT NULL,
     author_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 280),
+    x double precision NOT NULL,
+    y double precision NOT NULL,
+    appearance jsonb,
+    CHECK (x BETWEEN -1000000 AND 1000000 AND y BETWEEN -1000000 AND 1000000),
     PRIMARY KEY (round_id, id)
 );
 

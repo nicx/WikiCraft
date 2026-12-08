@@ -71,7 +71,7 @@ export function splitStickyScene(elements: readonly ExcalidrawElement[], knownId
 }
 
 const SHAPE_FIELDS = ['width', 'height', 'angle', 'backgroundColor', 'strokeColor', 'fillStyle', 'strokeWidth', 'strokeStyle', 'roughness', 'opacity', 'roundness', 'locked'] as const
-const LABEL_FIELDS = ['x', 'y', 'width', 'height', 'angle', 'strokeColor', 'fontSize', 'fontFamily', 'lineHeight', 'textAlign', 'verticalAlign', 'text', 'autoResize', 'opacity'] as const
+const LABEL_FIELDS = ['x', 'y', 'width', 'height', 'angle', 'strokeColor', 'fontSize', 'fontFamily', 'lineHeight', 'textAlign', 'verticalAlign', 'autoResize', 'opacity'] as const
 
 function pick<T extends object, K extends keyof T>(element: T, keys: readonly K[]): Pick<T, K> {
   return Object.fromEntries(keys.map((key) => [key, element[key]])) as Pick<T, K>

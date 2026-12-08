@@ -25,6 +25,7 @@ const INLINE_MAX: usize = 5000;
 
 pub const KIND_DOC: i16 = 0;
 pub const KIND_AWARENESS: i16 = 1;
+pub const KIND_PRIVATE_NOTES_CHANGED: i16 = 2;
 
 pub struct Outgoing {
     pub page: Uuid,
@@ -134,6 +135,7 @@ async fn handle(state: &AppState, payload: &str) {
     match kind {
         KIND_DOC => room.apply_remote_update(&bytes),
         KIND_AWARENESS => room.apply_remote_awareness(&bytes),
+        KIND_PRIVATE_NOTES_CHANGED => room.private_notes_changed(),
         _ => {}
     }
 }

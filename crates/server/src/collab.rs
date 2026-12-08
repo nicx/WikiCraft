@@ -249,6 +249,12 @@ impl Room {
         Ok(())
     }
 
+    /// Invalidate editors' private round snapshots without sending any round or draft data.
+    pub fn private_notes_changed(&self) {
+        let msg = Message::Custom(16, Vec::new()).encode_v1(); // Whiteboard.tsx: PRIVATE_NOTES_CHANGED
+        let _ = self.tx.send((0, Arc::new(msg)));
+    }
+
     /// Applies a document update from another replica and fans it out to local clients.
     pub fn apply_remote_update(&self, update: &[u8]) {
         if self.apply_document_update(update) {
@@ -319,6 +325,15 @@ impl Room {
 impl Rooms {
     pub fn get(&self, page_id: Uuid) -> Option<Arc<Room>> {
         self.map.get(&page_id).map(|r| r.clone())
+    }
+
+    pub fn notify_private_notes_changed(&self, state: &AppState, page: Uuid) {
+        if let Some(room) = self.get(page) {
+            room.private_notes_changed();
+        }
+        if let Some(relay) = &state.relay {
+            let _ = relay.tx.send(crate::cluster::Outgoing { page, kind: crate::cluster::KIND_PRIVATE_NOTES_CHANGED, payload: Vec::new() });
+        }
     }
 
     /// Returns the live room for a page, loading it from the database if needed.
@@ -591,6 +606,7 @@ async fn handle_socket(state: AppState, socket: WebSocket, room: Arc<Room>, user
     state.metrics.ws_connections.fetch_add(1, Ordering::Relaxed);
     let (mut sink, mut stream) = socket.split();
     let (out_tx, mut out_rx) = mpsc::channel::<Vec<u8>>(256);
+    let mut brx = room.tx.subscribe();
 
     // initial messages: our state vector (client answers with its missing updates) + presence
     let sv = room.with_doc(|d| d.transact().state_vector());
@@ -610,7 +626,6 @@ async fn handle_socket(state: AppState, socket: WebSocket, room: Arc<Room>, user
         let _ = sink.close().await;
     });
     // broadcast fan-in
-    let mut brx = room.tx.subscribe();
     let fwd_tx = out_tx.clone();
     let forwarder = tokio::spawn(async move {
         loop {

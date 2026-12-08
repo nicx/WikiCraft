@@ -102,16 +102,41 @@ async fn drafts_are_private_and_reveal_is_attributed_without_duplicates() {
     let (_, named) = app.post(&starter, &url, json!({"action": "start", "anonymous": false})).await;
     let named_id = &named["id"];
     let save_named = json!({"action": "save", "roundId": named_id, "noteId": Uuid::new_v4(), "text": "Pair on reviews", "x": 182.5, "y": -72.25,
-        "appearance": {"shape": {"height": 48}, "label": {"height": 18, "text": "Pair on reviews"}}});
+        "appearance": {"shape": {"height": 48}, "label": {"height": 18, "text": "Not the saved body"}}});
     assert_eq!(app.post(&writer, &url, save_named).await.0, 200);
     assert_eq!(app.post(&starter, &url, json!({"action": "reveal", "roundId": named_id})).await.0, 200);
-    let page = app.get(&viewer, &page).await.1;
-    let scene: Value = serde_json::from_str(page["content"]["content"][0]["attrs"]["scene"].as_str().unwrap()).unwrap();
+    let named_page = app.get(&viewer, &page).await.1;
+    let scene: Value = serde_json::from_str(named_page["content"]["content"][0]["attrs"]["scene"].as_str().unwrap()).unwrap();
     let elements = scene["elements"].as_array().unwrap();
     let label = elements.iter().find(|n| n["originalText"] == "Pair on reviews").unwrap();
+    assert_eq!(label["text"], "Pair on reviews");
     let sticky = elements.iter().find(|n| n["id"] == label["containerId"]).unwrap();
     assert_eq!(label["height"], 18);
     assert_eq!(sticky["height"], 48);
     assert_eq!(sticky["customData"]["wikiStickyAuthor"], "participant");
     assert_eq!(elements.iter().filter(|n| n["type"] == "rectangle" && n["x"] == 182.5 && n["y"] == -72.25).count(), 2);
+
+    let (_, coincident) = app.post(&starter, &url, start).await;
+    let round_id = &coincident["id"];
+    for (user, text, x) in [(&starter, "One", 640.0), (&writer, "Two", 640.0), (&writer, "Three", 640.0), (&starter, "Nearby", 639.0)] {
+        let draft = json!({"action": "save", "roundId": round_id, "noteId": Uuid::new_v4(), "text": text, "x": x, "y": 50.0,
+            "appearance": {"label": {"x": x + 9.0, "y": 62.0}}});
+        assert_eq!(app.post(user, &url, draft).await.0, 200);
+    }
+    assert_eq!(app.post(&starter, &url, json!({"action": "reveal", "roundId": round_id})).await.0, 200);
+    let coincident_page = app.get(&viewer, &page).await.1;
+    let scene: Value = serde_json::from_str(coincident_page["content"]["content"][0]["attrs"]["scene"].as_str().unwrap()).unwrap();
+    let elements = scene["elements"].as_array().unwrap();
+    let position = |text| {
+        let label = elements.iter().find(|n| n["originalText"] == text).unwrap();
+        let shape = elements.iter().find(|n| n["id"] == label["containerId"]).unwrap();
+        let (x, y) = (shape["x"].as_f64().unwrap(), shape["y"].as_f64().unwrap());
+        assert_eq!(label["x"], x + 9.0);
+        assert_eq!(label["y"], y + 12.0);
+        (x, y)
+    };
+    assert_ne!(position("One"), position("Two"));
+    assert_eq!(position("Two"), position("Three"));
+    assert_eq!(position("Nearby"), (639.0, 50.0));
+    assert!(position("One") == (640.0, 50.0) || position("Two") == (640.0, 50.0));
 }

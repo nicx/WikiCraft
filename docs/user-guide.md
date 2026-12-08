@@ -112,7 +112,10 @@ to edit its text, drag the note to move it, and use its selection handles and th
 to resize and style it. Changes save automatically. The lock marks a private note. Only you see your saved notes and their
 positions until reveal, even after reloading. **Add sticky note** still adds a visible note directly
 to the board. The facilitator (or a space admin with edit access) can **Reveal all notes** or cancel
-and discard the round. Saved notes appear where their authors placed them, so they may overlap.
+and discard the round. While a private round is open, participants' cursors are hidden so pointer
+movements do not give away where they are writing. Saved notes keep their style and position in
+both reveal modes, except that notes from different participants at exactly the same position
+are shifted slightly so they can be picked up. Other overlaps are unchanged.
 In a named reveal, the author's name appears above the top-right corner without changing the note text.
 **Go to revealed notes** brings them into view. Once revealed, they belong to the board and its
 history, copies and exports. Unrevealed drafts are not included in WikiCraft backups and expire after

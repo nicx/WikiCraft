@@ -1346,6 +1346,7 @@
  "please enter your name",
  "PNG, JPEG or WebP up to 1 MB, about 26 px high in the header. Shown with the workspace name on every page, the sign-in page and shared pages.",
  "Popular",
+ "Position and style stay visible. Exact overlaps between participants are shifted slightly.",
  "PostgreSQL {version} · {value} · schema {value2} · {value3} of {connections} connections busy",
  "Preselected when someone creates a space; they can still pick another.",
  "Preview {name}",

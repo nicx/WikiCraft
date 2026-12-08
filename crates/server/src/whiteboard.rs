@@ -96,9 +96,6 @@ pub fn note_appearance(input: &Value) -> Value {
             number(dst, "lineHeight", 0.5, 5.0);
             options(dst, src, "textAlign", &["left", "center", "right"]);
             options(dst, src, "verticalAlign", &["top", "middle", "bottom"]);
-            if let Some(text) = src["text"].as_str().filter(|s| s.len() <= 2_048 && !s.contains('\0')) {
-                dst["text"] = json!(text);
-            }
             if let Some(resize) = src["autoResize"].as_bool() {
                 dst["autoResize"] = json!(resize);
             }
@@ -175,8 +172,6 @@ pub fn insert_revealed_notes(doc: &yrs::Doc, notes: &[RevealedNote]) -> anyhow::
         rectangle["boundElements"] = json!([{ "type": "text", "id": text_id }]);
         let mut label = note_element(&text_id, "text", x + 8.0, y + (height - text_height) / 2.0, (width - 16.0).max(1.0), text_height, now);
         label["index"] = json!(index(i * 2 + 1));
-        label["text"] = json!(wrapped);
-        label["originalText"] = json!(note.text);
         label["fontSize"] = json!(FONT);
         label["fontFamily"] = json!(2); // Excalidraw's Liberation Sans
         label["lineHeight"] = json!(1.25);
@@ -190,6 +185,8 @@ pub fn insert_revealed_notes(doc: &yrs::Doc, notes: &[RevealedNote]) -> anyhow::
         if let Some(values) = label_style {
             label.as_object_mut().unwrap().extend(values.clone());
         }
+        label["text"] = json!(wrapped);
+        label["originalText"] = json!(note.text);
         if let Some(author) = &note.author {
             rectangle["customData"] = json!({"wikiStickyAuthor": author});
         }

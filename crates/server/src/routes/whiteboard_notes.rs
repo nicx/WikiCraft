@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use axum::Json;
@@ -117,6 +118,7 @@ pub async fn command(
                 return Err(ApiError::conflict_t("A private note round is already in progress", &[]));
             }
             tx.commit().await?;
+            state.rooms.notify_private_notes_changed(&state, page);
         }
         Command::Save { round_id, note_id, text, x, y, appearance } => {
             edit(&state, page, author, round_id, note_id, Some(Note { id: note_id, text, x, y, appearance })).await?
@@ -132,6 +134,7 @@ pub async fn command(
             require_open(&round)?;
             sqlx::query("DELETE FROM whiteboard_note_rounds WHERE id = $1").bind(round.id).execute(&mut *tx).await?;
             tx.commit().await?;
+            state.rooms.notify_private_notes_changed(&state, page);
         }
     }
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(snapshot(&state, page, author, space_admin).await?)))
@@ -212,9 +215,10 @@ async fn reveal(state: &AppState, page: Uuid, author: Uuid, space_admin: bool, i
     if !round.can_moderate(author, space_admin) {
         return Err(ApiError::Forbidden);
     }
-    if round.status == "open" {
-        let drafts: Vec<(String, String, f64, f64, Option<Value>)> = sqlx::query_as(
-            "SELECT n.body, u.name, n.x, n.y, n.appearance FROM whiteboard_private_notes n JOIN users u ON u.id = n.author_id WHERE n.round_id = $1",
+    let started_reveal = round.status == "open";
+    if started_reveal {
+        let drafts: Vec<(String, Uuid, String, f64, f64, Option<Value>)> = sqlx::query_as(
+            "SELECT n.body, n.author_id, u.name, n.x, n.y, n.appearance FROM whiteboard_private_notes n JOIN users u ON u.id = n.author_id WHERE n.round_id = $1",
         )
         .bind(round.id)
         .fetch_all(&mut *tx)
@@ -224,16 +228,15 @@ async fn reveal(state: &AppState, page: Uuid, author: Uuid, space_admin: bool, i
         }
         let mut notes: Vec<_> = drafts
             .into_iter()
-            .map(|(body, name, x, y, appearance)| RevealedNote {
-                id: Uuid::new_v4(),
-                x,
-                y,
-                text: body,
-                author: (!round.anonymous).then(|| name.chars().take(100).collect()),
-                appearance,
+            .map(|(body, author_id, name, x, y, appearance)| {
+                (
+                    author_id,
+                    RevealedNote { id: Uuid::new_v4(), x, y, text: body, author: (!round.anonymous).then(|| name.chars().take(100).collect()), appearance },
+                )
             })
             .collect();
-        notes.sort_unstable_by_key(|n| n.id); // Independent of author, draft id, or writing order.
+        notes.sort_unstable_by_key(|(_, note)| note.id); // Independent of author, draft id, or writing order.
+        let notes = separate_coincident_notes(notes);
         let ids: Vec<_> = notes.iter().map(|n| n.id).collect();
         let update = room.prepare_note_reveal(&notes).map_err(ApiError::Internal)?;
         sqlx::query("UPDATE whiteboard_note_rounds SET status = 'revealing', revealed_by = $2, reveal_update = $3, revealed_ids = $4 WHERE id = $1")
@@ -246,7 +249,52 @@ async fn reveal(state: &AppState, page: Uuid, author: Uuid, space_admin: bool, i
         sqlx::query("DELETE FROM whiteboard_private_notes WHERE round_id = $1").bind(round.id).execute(&mut *tx).await?;
     }
     tx.commit().await?;
+    if started_reveal {
+        state.rooms.notify_private_notes_changed(state, page);
+    }
     finish_reveal(state, page, id).await
+}
+
+fn separate_coincident_notes(notes: Vec<(Uuid, RevealedNote)>) -> Vec<RevealedNote> {
+    let coordinate = |value: f64| if value == 0.0 { 0 } else { value.to_bits() };
+    let position = |x, y| (coordinate(x), coordinate(y));
+    let mut occupied: HashSet<_> = notes.iter().map(|(_, note)| position(note.x, note.y)).collect();
+    let mut groups: HashMap<_, HashMap<Uuid, (f64, f64)>> = HashMap::new();
+    notes
+        .into_iter()
+        .map(|(author, mut note)| {
+            let authors = groups.entry(position(note.x, note.y)).or_default();
+            let first = authors.is_empty();
+            let (dx, dy) = *authors.entry(author).or_insert_with(|| {
+                if first {
+                    return (0.0, 0.0);
+                }
+                // Try nearby grid points towards the centre of the supported canvas, avoiding
+                // other notes' original positions as well as offsets already assigned.
+                let step_x = if note.x > 0.0 { -24.0 } else { 24.0 };
+                let step_y = if note.y > 0.0 { -24.0 } else { 24.0 };
+                (1..)
+                    .flat_map(|distance| (0..=distance).map(move |y| (distance - y, y)))
+                    .find_map(|(x, y)| {
+                        let (dx, dy) = (f64::from(x) * step_x, f64::from(y) * step_y);
+                        occupied.insert(position(note.x + dx, note.y + dy)).then_some((dx, dy))
+                    })
+                    .expect("the note grid has a free position")
+            });
+            note.x += dx;
+            note.y += dy;
+            if let Some(label) = note.appearance.as_mut().and_then(|style| style.get_mut("label")) {
+                for (key, delta) in [("x", dx), ("y", dy)] {
+                    if let Some(value) = label.get_mut(key)
+                        && let Some(number) = value.as_f64()
+                    {
+                        *value = Value::from(number + delta);
+                    }
+                }
+            }
+            note
+        })
+        .collect()
 }
 
 async fn finish_reveal(state: &AppState, page: Uuid, round: Uuid) -> ApiResult<()> {
@@ -262,6 +310,7 @@ async fn finish_reveal(state: &AppState, page: Uuid, round: Uuid) -> ApiResult<(
         let room = state.rooms.get_or_load(state, page).await?;
         room.publish_note_reveal(state, &update, editor).await.map_err(ApiError::Internal)?;
         sqlx::query("UPDATE whiteboard_note_rounds SET status = 'revealed', reveal_update = NULL WHERE id = $1").bind(round).execute(&state.db).await?;
+        state.rooms.notify_private_notes_changed(state, page);
     }
     Ok(())
 }
@@ -270,10 +319,16 @@ pub async fn maintain(state: AppState) {
     let mut tick = tokio::time::interval(Duration::from_secs(15));
     loop {
         tick.tick().await;
-        if let Err(error) =
-            sqlx::query("DELETE FROM whiteboard_note_rounds WHERE status = 'open' AND touched_at < now() - interval '7 days'").execute(&state.db).await
+        match sqlx::query_scalar("DELETE FROM whiteboard_note_rounds WHERE status = 'open' AND touched_at < now() - interval '7 days' RETURNING page_id")
+            .fetch_all(&state.db)
+            .await
         {
-            tracing::warn!(%error, "could not expire private note rounds");
+            Ok(pages) => {
+                for page in pages {
+                    state.rooms.notify_private_notes_changed(&state, page);
+                }
+            }
+            Err(error) => tracing::warn!(%error, "could not expire private note rounds"),
         }
         let pending: Result<Vec<(Uuid, Uuid)>, _> = sqlx::query_as(
             "SELECT r.page_id, r.id FROM whiteboard_note_rounds r JOIN pages p ON p.id = r.page_id

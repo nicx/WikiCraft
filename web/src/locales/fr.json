@@ -1432,6 +1432,7 @@
  "please enter your name": "veuillez saisir votre nom",
  "PNG, JPEG or WebP up to 1 MB, about 26 px high in the header. Shown with the workspace name on every page, the sign-in page and shared pages.": "PNG, JPEG ou WebP jusqu’à 1 Mo, environ 26 px de haut dans l’en-tête. Affiché avec le nom de l’espace de travail sur chaque page, sur la page de connexion et sur les pages partagées.",
  "Popular": "Populaires",
+ "Position and style stay visible. Exact overlaps between participants are shifted slightly.": "La position et le style restent visibles. Les notes de personnes différentes placées exactement au même endroit sont légèrement décalées.",
  "PostgreSQL {version} · {value} · schema {value2} · {value3} of {connections} connections busy": "PostgreSQL {version} · {value} · schéma {value2} · {value3} connexions occupées sur {connections}",
  "Preselected when someone creates a space; they can still pick another.": "Présélectionné lors de la création d’un espace ; il reste possible d’en choisir un autre.",
  "Preview {name}": "Aperçu de {name}",

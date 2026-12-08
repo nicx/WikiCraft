@@ -457,7 +457,7 @@ test('a private note round reveals saved drafts to the shared canvas', async ({ 
   expect(board.status()).toBe(201)
   const path = `/pages/${(await board.json()).id}`
   const [ana, ben] = await Promise.all(['ana', 'ben'].map((name) => login(browser, { email: `${name}-board@e2e.test`, password: 'whiteboard-pass-123' })))
-  const inputs = ['Shorter reviews', 'Clearer handoffs']
+  const inputs = ['Shorter sync', 'Clear handoff']
   for (const p of [owner, ana, ben]) {
     await p.setViewportSize({ width: 1600, height: 950 })
     await p.addInitScript((labels) => {
@@ -473,6 +473,7 @@ test('a private note round reveals saved drafts to the shared canvas', async ({ 
     }, inputs)
   }
   await Promise.all([owner, ana, ben].map((p) => p.goto(path)))
+  await Promise.all([owner, ana, ben].map((p) => expect(p.getByRole('button', { name: 'Add sticky note', exact: true })).toBeEnabled()))
   const workshop = owner.locator('summary').filter({ hasText: 'Workshop' })
   await workshop.click()
   await expect(owner.getByLabel('Reveal mode')).toHaveValue('anonymous')
@@ -487,8 +488,8 @@ test('a private note round reveals saved drafts to the shared canvas', async ({ 
     await p.mouse.up()
   }
   const write = async (p: Page, text: string) => {
+    await expect(p.getByText('Position and style stay visible.', { exact: false })).toBeVisible()
     await addPrivateNote(p).click()
-    await expect(p.getByText('Anonymous round', { exact: true })).toBeVisible()
     await expect(lock(p)).toBeVisible()
     await p.getByTestId('color-top-pick-#a5d8ff').click()
     const bounds = await p.locator('.whiteboard-canvas').boundingBox()
@@ -546,6 +547,129 @@ test('a private note round reveals saved drafts to the shared canvas', async ({ 
   await ben.getByRole('button', { name: 'Go to revealed notes' }).click()
   await expect(ben.locator('html')).toHaveAttribute('data-revealed-notes', '2')
   await Promise.all([ctx.close(), ana.context().close(), ben.context().close()])
+})
+
+test('private draft stays out of shared canvas, PNG, clipboard and exports in Chromium and Firefox', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState, permissions: ['clipboard-read', 'clipboard-write'] })
+  const ff = await firefox.launch()
+  try {
+    const author = await ctx.newPage()
+    const observer = await login(ff, { email: 'ana-board@e2e.test', password: 'whiteboard-pass-123' })
+    const created = await author.request.post('/api/pages', {
+      headers: { 'x-wikicraft': '1' }, data: { spaceKey: 'PRODUCT', title: 'Private draft isolation', kind: 'whiteboard' },
+    })
+    expect(created.status()).toBe(201)
+    const path = `/pages/${(await created.json()).id}`
+    const secret = 'DRAFTONLY'
+    const publicText = 'New sticky note'
+    for (const page of [author, observer]) {
+      await page.addInitScript(({ secret, publicText }) => {
+        const drawn = new WeakMap<HTMLCanvasElement, Set<string>>()
+        const record = (canvas: HTMLCanvasElement, text: string) => {
+          if (!drawn.has(canvas)) drawn.set(canvas, new Set())
+          drawn.get(canvas)!.add(text)
+          if (canvas.isConnected) document.documentElement.dataset[text === secret ? 'privateDrawn' : 'publicDrawn'] = 'yes'
+        }
+        const fillText = CanvasRenderingContext2D.prototype.fillText
+        CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+          if (text === secret || text === publicText) record(this.canvas, text)
+          return fillText.call(this, text, ...args)
+        }
+        // Excalidraw caches element rendering on offscreen canvases before compositing.
+        const drawImage = CanvasRenderingContext2D.prototype.drawImage
+        CanvasRenderingContext2D.prototype.drawImage = function (...args: Parameters<typeof drawImage>) {
+          if (args[0] instanceof HTMLCanvasElement) {
+            for (const label of drawn.get(args[0]) ?? []) record(this.canvas, label)
+          }
+          return Reflect.apply(drawImage, this, args)
+        }
+        const toBlob = HTMLCanvasElement.prototype.toBlob
+        HTMLCanvasElement.prototype.toBlob = function (...args) {
+          const labels = drawn.get(this)
+          if (labels?.has(secret)) document.documentElement.dataset.privatePreview = 'yes'
+          if (labels?.has(publicText)) document.documentElement.dataset.publicPreview = 'yes'
+          return toBlob.apply(this, args)
+        }
+      }, { secret, publicText })
+    }
+
+    const wire = new Set<string>()
+    observer.on('websocket', (socket) => {
+      if (!socket.url().endsWith('/collab')) return
+      socket.on('framereceived', ({ payload }) => {
+        const message = payload.toString()
+        for (const label of [secret, publicText]) if (message.includes(label)) wire.add(label)
+      })
+    })
+    await observer.goto(path)
+    const done = observer.getByRole('button', { name: 'Done editing', exact: true })
+    const edit = observer.getByRole('button', { name: 'Edit', exact: true })
+    await expect(done.or(edit)).toBeVisible()
+    if (await done.isVisible()) await done.click()
+    await expect(edit).toBeVisible()
+
+    await author.goto(path)
+    const workshop = author.locator('summary').filter({ hasText: 'Workshop' })
+    await workshop.click()
+    await author.getByRole('button', { name: 'Start private round' }).click()
+    await author.getByRole('button', { name: 'Add private sticky note' }).click()
+    const bounds = (await author.locator('.whiteboard-canvas').boundingBox())!
+    const [x, y] = [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2]
+    await author.mouse.dblclick(x, y)
+    const input = author.locator('.excalidraw-wysiwyg')
+    await expect(input).toBeFocused()
+    await input.fill(secret)
+    await author.evaluate(() => navigator.clipboard.writeText('clipboard sentinel'))
+    await input.press('Control+a')
+    await input.press('Control+c')
+    expect(await author.evaluate(() => navigator.clipboard.readText())).toBe('clipboard sentinel')
+    await input.press('Escape')
+    const myNotes = async () => (await (await author.request.get(`/api${path}/private-notes`)).json()).notes
+    await expect.poll(myNotes).toMatchObject([{ text: secret }])
+    await expect(author.locator('html')).toHaveAttribute('data-private-drawn', 'yes')
+
+    await author.mouse.click(x - 50, y - 30)
+    for (const [shortcut, type] of [['Control+c', 'copy'], ['Control+x', 'cut']]) {
+      await author.keyboard.press(shortcut)
+      const allowed = await author.evaluate((type) => document.dispatchEvent(new ClipboardEvent(type, { bubbles: true, cancelable: true })), type)
+      expect(allowed).toBe(false)
+      expect(await author.evaluate(() => navigator.clipboard.readText())).toBe('clipboard sentinel')
+      await expect(author.getByRole('img', { name: 'Private sticky note', exact: true })).toBeVisible()
+    }
+    expect(await myNotes()).toMatchObject([{ text: secret }])
+
+    // The observer is in reading mode, so the author must produce the new PNG while the
+    // draft is on their canvas.
+    await author.getByRole('button', { name: 'Add sticky note', exact: true }).click()
+    await expect(author.locator('html')).toHaveAttribute('data-public-preview', 'yes')
+    await expect(author.locator('html')).not.toHaveAttribute('data-private-preview')
+    const attrs = async () => (await (await author.request.get(`/api${path}`)).json()).content.content[0].attrs
+    await expect.poll(async () => (await attrs()).preview).toMatch(/^data:image\/png;base64,/)
+    const { scene, preview } = await attrs()
+    expect(JSON.parse(scene).elements).toHaveLength(2)
+    expect(scene).toContain(publicText)
+    expect(scene).not.toContain(secret)
+
+    await expect(observer.locator('html')).toHaveAttribute('data-public-drawn', 'yes')
+    expect(wire.has(publicText)).toBe(true)
+    expect(wire.has(secret)).toBe(false)
+    await expect(observer.locator('html')).not.toHaveAttribute('data-private-drawn')
+    await expect(observer.getByRole('img', { name: 'Private sticky note', exact: true })).toHaveCount(0)
+    const round = await observer.request.get(`/api${path}/private-notes`)
+    expect(round.ok()).toBe(true)
+    expect((await round.json()).notes).toEqual([])
+    for (const format of ['json', 'html']) {
+      const response = await author.request.get(`/api${path}/export?format=${format}`)
+      expect(response.ok()).toBe(true)
+      const exported = await response.text()
+      expect(exported).not.toContain(secret)
+      expect(exported).toContain(preview)
+      if (format === 'json') expect(exported).toContain(publicText)
+    }
+  } finally {
+    await ff.close()
+    await ctx.close()
+  }
 })
 
 test('a solo facilitator can reveal a new sticky while it is still saving', async ({ browser }) => {

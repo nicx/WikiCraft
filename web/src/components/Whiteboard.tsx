@@ -69,6 +69,7 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
   const [connected, setConnected] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const privateNotes = usePrivateNotes(page.id, user?.id, editing)
+  const refreshPrivateNotes = privateNotes.refresh
   const privateRound = privateNotes.round?.status === 'open' ? privateNotes.round : null
   const revealedIds = privateNotes.round?.revealedIds ?? []
   const privateIds = useRef(new Set<string>())
@@ -97,6 +98,11 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
     const fragment = doc.getXmlFragment('default')
     const protocol = location.protocol === 'https:' ? 'wss' : 'ws'
     const provider = new WebsocketProvider(`${protocol}://${location.host}/api/pages/${page.id}`, 'collab', doc, { disableBc: true, maxBackoffTime: 5000 })
+    const PRIVATE_NOTES_CHANGED = 16 // collab.rs: Room::private_notes_changed
+    const onPrivateNotesChanged = () => {
+      if (editable.current) void refreshPrivateNotes()
+    }
+    provider.messageHandlers[PRIVATE_NOTES_CHANGED] = onPrivateNotesChanged
     const awareness = provider.awareness
     awareness.setLocalStateField('user', { name: userName, color })
     const local = Symbol('whiteboard')
@@ -301,6 +307,7 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
     const onSync = (synced: boolean) => {
       setConnected(synced)
       if (synced) {
+        onPrivateNotesChanged()
         failedUploads.clear()
         syncChanges()
         refresh()
@@ -343,7 +350,7 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
       provider.destroy()
       doc.destroy()
     }
-  }, [canvas, page.id, userName, color, qc])
+  }, [canvas, page.id, userName, color, qc, refreshPrivateNotes])
 
   useEffect(() => {
     if (!editing) clearPointer.current()
@@ -435,18 +442,30 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
 
   useEffect(() => {
     if (!canvas) return
-    const blockPrivateClipboard = (event: ClipboardEvent) => {
-      if (event.target instanceof HTMLElement && (event.target.matches('input, textarea') || event.target.isContentEditable)) return
-      if (privateSelection(canvas.getAppState(), privateIds.current)) {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-      }
+    const blockPrivateClipboard = (event: Event) => {
+      const target = event.target
+      const state = canvas.getAppState()
+      const ids = privateIds.current
+      if (target instanceof HTMLElement && (target.matches('input, textarea') || target.isContentEditable)) {
+        const text = state.editingTextElement
+        if (!target.matches('.excalidraw-wysiwyg') || text?.type !== 'text') return
+        if (!ids.has(text.id) && !(text.containerId && ids.has(text.containerId))) return
+      } else if (!privateSelection(state, ids)) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
     }
-    document.addEventListener('copy', blockPrivateClipboard, true)
-    document.addEventListener('cut', blockPrivateClipboard, true)
+    const onKeyDown = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase()
+      if ((event.ctrlKey || event.metaKey) && (key === 'c' || key === 'x')) blockPrivateClipboard(event)
+    }
+    // Excalidraw can write to the clipboard in its keydown handler, before a DOM copy event.
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('copy', blockPrivateClipboard, true)
+    window.addEventListener('cut', blockPrivateClipboard, true)
     return () => {
-      document.removeEventListener('copy', blockPrivateClipboard, true)
-      document.removeEventListener('cut', blockPrivateClipboard, true)
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('copy', blockPrivateClipboard, true)
+      window.removeEventListener('cut', blockPrivateClipboard, true)
     }
   }, [canvas])
 
@@ -456,7 +475,14 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
     const rectangles = placed.filter((element) => !element.isDeleted && element.type === 'rectangle')
     if (privateNote && !privateRound) return
     const { x, y } = newStickyPosition(canvas, rectangles)
-    const note = stickyElements({ x, y }, t('New sticky note'), privateNote ? { id: crypto.randomUUID() } : undefined)
+    let draft: { id: string } | undefined
+    if (privateNote) {
+      // Match the UUID format returned by the API, including on plain HTTP.
+      const hex = randomId()
+      const variant = (Number.parseInt(hex[16], 16) & 3) | 8
+      draft = { id: `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant.toString(16)}${hex.slice(17, 20)}-${hex.slice(20)}` }
+    }
+    const note = stickyElements({ x, y }, t('New sticky note'), draft)
     if (privateNote) privateElementIds(note, privateIds.current)
     canvas.setActiveTool({ type: 'selection' })
     canvas.updateScene({
@@ -474,7 +500,9 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
           <button type="button" className="btn" disabled={!ready || privateNotes.busy} onClick={() => addStickyNote(true)}>
             <Lock size={15} aria-hidden="true" /> {t('Add private sticky note')}
           </button>
-          <span className="small muted" role="status">{privateRound.anonymous ? t('Anonymous round') : t('Named round')}</span>
+          <span className="small muted" role="status">{privateRound.anonymous
+            ? <>{t('Anonymous round')} · {t('Position and style stay visible. Exact overlaps between participants are shifted slightly.')}</>
+            : t('Named round')}</span>
         </>}
         {revealedIds.length > 0 && <button type="button" className="btn" disabled={!ready} onClick={() => {
           const ids = new Set(revealedIds)
