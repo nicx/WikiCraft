@@ -500,9 +500,7 @@ export default function Whiteboard({ page, user, editing }: { page: Page; user: 
           <button type="button" className="btn" disabled={!ready || privateNotes.busy} onClick={() => addStickyNote(true)}>
             <Lock size={15} aria-hidden="true" /> {t('Add private sticky note')}
           </button>
-          <span className="small muted" role="status">{privateRound.anonymous
-            ? <>{t('Anonymous round')} · {t('Position and style stay visible. Exact overlaps between participants are shifted slightly.')}</>
-            : t('Named round')}</span>
+          <span className="small muted" role="status">{privateRound.anonymous ? t('Anonymous round') : t('Named round')}</span>
         </>}
         {revealedIds.length > 0 && <button type="button" className="btn" disabled={!ready} onClick={() => {
           const ids = new Set(revealedIds)

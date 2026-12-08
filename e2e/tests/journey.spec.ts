@@ -488,7 +488,11 @@ test('a private note round reveals saved drafts to the shared canvas', async ({ 
     await p.mouse.up()
   }
   const write = async (p: Page, text: string) => {
-    await expect(p.getByText('Position and style stay visible.', { exact: false })).toBeVisible()
+    await expect(p.getByText('Anonymous round', { exact: true })).toBeVisible()
+    const menu = p.locator('summary').filter({ hasText: 'Workshop' })
+    await menu.click()
+    await expect(p.getByText('Position and style remain visible.', { exact: false })).toBeVisible()
+    await menu.click()
     await addPrivateNote(p).click()
     await expect(lock(p)).toBeVisible()
     await p.getByTestId('color-top-pick-#a5d8ff').click()

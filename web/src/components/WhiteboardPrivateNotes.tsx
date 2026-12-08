@@ -72,7 +72,7 @@ export function PrivateNotesControls({ notes, beforeReveal }: { notes: PrivateNo
   return <div className="workshop-private-notes" role="group" aria-label={t('Private sticky notes')}>
     <div className="workshop-panel-title">{t('Private sticky notes')}</div>
     {round?.status === 'open' ? <>
-      <p className="small">{round.anonymous ? t('This round will be revealed anonymously.') : t('This round will be revealed with names.')}</p>
+      <p className="small">{round.anonymous ? t('This round will be revealed anonymously. Position and style remain visible.') : t('This round will be revealed with names.')}</p>
       {round.canModerate && (confirmCancel === round.id ? <div className="workshop-cancel-confirmation" role="group" aria-labelledby={cancelQuestion} onKeyDown={(e) => {
         if (e.key !== 'Escape' || busy) return
         e.stopPropagation()
