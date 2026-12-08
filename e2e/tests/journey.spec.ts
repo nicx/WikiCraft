@@ -448,6 +448,157 @@ test('sticky notes stay bound to their text and sync to another editor', async (
   await ctx.close()
 })
 
+test('a private note round reveals saved drafts to the shared canvas', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState })
+  const owner = await ctx.newPage()
+  const board = await owner.request.post('/api/pages', {
+    headers: { 'x-wikicraft': '1' }, data: { spaceKey: 'PRODUCT', title: 'Private retro', kind: 'whiteboard' },
+  })
+  expect(board.status()).toBe(201)
+  const path = `/pages/${(await board.json()).id}`
+  const [ana, ben] = await Promise.all(['ana', 'ben'].map((name) => login(browser, { email: `${name}-board@e2e.test`, password: 'whiteboard-pass-123' })))
+  const inputs = ['Shorter reviews', 'Clearer handoffs']
+  for (const p of [owner, ana, ben]) {
+    await p.setViewportSize({ width: 1600, height: 950 })
+    await p.addInitScript((labels) => {
+      const fill = CanvasRenderingContext2D.prototype.fillText
+      const seen = new Set<string>()
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+        if (labels.includes(text)) {
+          seen.add(text)
+          document.documentElement.dataset.revealedNotes = String(seen.size)
+        }
+        return fill.call(this, text, ...args)
+      }
+    }, inputs)
+  }
+  await Promise.all([owner, ana, ben].map((p) => p.goto(path)))
+  const workshop = owner.locator('summary').filter({ hasText: 'Workshop' })
+  await workshop.click()
+  await expect(owner.getByLabel('Reveal mode')).toHaveValue('anonymous')
+  await owner.getByRole('button', { name: 'Start private round' }).click()
+  const addPrivateNote = (p: Page) => p.getByRole('button', { name: 'Add private sticky note' })
+  const lock = (p: Page) => p.getByRole('img', { name: 'Private sticky note', exact: true })
+  const myNotes = async (p: Page) => (await (await p.request.get(`/api${path}/private-notes`)).json()).notes
+  const dragNote = async (p: Page, x: number, y: number, dx: number, dy: number) => {
+    await p.mouse.move(x, y)
+    await p.mouse.down()
+    await p.mouse.move(x + dx, y + dy, { steps: 4 })
+    await p.mouse.up()
+  }
+  const write = async (p: Page, text: string) => {
+    await addPrivateNote(p).click()
+    await expect(p.getByText('Anonymous round', { exact: true })).toBeVisible()
+    await expect(lock(p)).toBeVisible()
+    await p.getByTestId('color-top-pick-#a5d8ff').click()
+    const bounds = await p.locator('.whiteboard-canvas').boundingBox()
+    if (!bounds) throw new Error('Whiteboard missing')
+    await p.mouse.dblclick(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+    const field = p.locator('.excalidraw-wysiwyg')
+    await expect(field).toBeFocused()
+    await field.fill(text)
+    await field.press('Escape')
+    await expect.poll(() => myNotes(p)).toMatchObject([{ text, appearance: { shape: { backgroundColor: '#a5d8ff' } } }])
+    return bounds
+  }
+  const [canvas] = await Promise.all([write(ana, inputs[0]), write(ben, inputs[1])])
+  expect(await myNotes(owner)).toEqual([])
+  await expect(lock(owner)).toHaveCount(0)
+  await expect(owner.getByText(inputs[0], { exact: true })).toHaveCount(0)
+  await expect(ana.getByText(inputs[1], { exact: true })).toHaveCount(0)
+  expect((await (await owner.request.get(`/api${path}`)).json()).content.content[0].attrs?.scene).toBeUndefined()
+  await expect(owner.locator('html')).not.toHaveAttribute('data-revealed-notes')
+  const [placed] = await myNotes(ana)
+  expect(placed.x + 90).toBeCloseTo((canvas.width - 2) / 2, 0)
+  expect(placed.y + 60).toBeCloseTo((canvas.height - 2) / 2, 0)
+  const left = canvas.x + 1 + placed.x
+  const top = canvas.y + 1 + placed.y
+  await dragNote(ana, left + 30, top + 26, 50, 35)
+  await expect.poll(async () => (await myNotes(ana))[0]).toMatchObject({ x: placed.x + 50, y: placed.y + 35 })
+  // Excalidraw positions the center of the southeast handle just outside the shape.
+  await ana.mouse.click(left + 50 + 30, top + 35 + 26)
+  await dragNote(ana, left + 50 + 180 + 4, top + 35 + 120 + 4, 45, 25)
+  await expect.poll(async () => (await myNotes(ana))[0].appearance.shape.width).toBeGreaterThan(180)
+  const [moved] = await myNotes(ana)
+  const [placedByBen] = await myNotes(ben)
+  await ana.reload()
+  await expect(lock(ana)).toBeVisible()
+  expect(await myNotes(ana)).toEqual([moved])
+
+  await ben.context().setOffline(true)
+  const reveal = owner.getByRole('button', { name: 'Reveal all notes' })
+  if (!(await reveal.isVisible())) await workshop.click()
+  await reveal.click()
+  await expect(owner.getByRole('button', { name: 'Go to revealed notes' })).toBeVisible()
+  const content = (await (await owner.request.get(`/api${path}`)).json()).content
+  const { elements } = JSON.parse(content.content[0].attrs.scene)
+  for (const { text, x, y, appearance } of [moved, placedByBen]) {
+    const label = elements.find((element: { originalText?: string }) => element.originalText === text)
+    expect(elements.find((element: { id: string }) => element.id === label.containerId)).toMatchObject({ x, y, width: appearance.shape.width, height: appearance.shape.height, backgroundColor: '#a5d8ff' })
+  }
+  for (const p of [owner, ana]) {
+    await p.getByRole('button', { name: 'Go to revealed notes' }).click()
+    await expect(p.locator('html')).toHaveAttribute('data-revealed-notes', '2')
+    await expect(addPrivateNote(p)).toHaveCount(0)
+  }
+  await ben.context().setOffline(false)
+  await ben.reload()
+  await ben.getByRole('button', { name: 'Go to revealed notes' }).click()
+  await expect(ben.locator('html')).toHaveAttribute('data-revealed-notes', '2')
+  await Promise.all([ctx.close(), ana.context().close(), ben.context().close()])
+})
+
+test('a solo facilitator can reveal a new sticky while it is still saving', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState })
+  const page = await ctx.newPage()
+  const board = await page.request.post('/api/pages', {
+    headers: { 'x-wikicraft': '1' }, data: { spaceKey: 'PRODUCT', title: 'Solo retro', kind: 'whiteboard' },
+  })
+  expect(board.status()).toBe(201)
+  const path = `/pages/${(await board.json()).id}`
+  await page.goto(path)
+  const workshop = page.locator('summary').filter({ hasText: 'Workshop' })
+  await workshop.click()
+  await page.getByLabel('Reveal mode').selectOption('named')
+  await page.getByRole('button', { name: 'Start private round' }).click()
+
+  let releaseSave!: () => void
+  const saveGate = new Promise<void>((resolve) => { releaseSave = resolve })
+  let saved = false
+  await page.route(`**/api${path}/private-notes`, async (route) => {
+    const action = route.request().method() === 'POST' ? route.request().postDataJSON().action : null
+    if (action === 'save') {
+      await saveGate
+      const response = await route.fetch()
+      saved = response.ok()
+      await route.fulfill({ response })
+    } else if (action === 'reveal' && !saved) {
+      await route.abort()
+    } else await route.continue()
+  })
+  try {
+    await page.getByRole('button', { name: 'Add private sticky note' }).click()
+    const reveal = page.getByRole('button', { name: 'Reveal all notes' })
+    await workshop.click()
+    await reveal.click()
+    await expect(reveal).toBeDisabled()
+    releaseSave()
+    await expect(page.getByRole('button', { name: 'Go to revealed notes' })).toBeVisible()
+    const { content } = await (await page.request.get(`/api${path}`)).json()
+    const scene = JSON.parse(content.content[0].attrs.scene)
+    expect(scene.elements.filter((e: { type: string }) => e.type === 'rectangle')).toMatchObject([{ customData: { wikiStickyAuthor: OWNER.name } }])
+    expect(scene.elements.find((e: { type: string }) => e.type === 'text').originalText).toBe('New sticky note')
+    await expect(page.getByRole('img', { name: 'Private sticky note', exact: true })).toHaveCount(0)
+    const badge = page.locator('.whiteboard-sticky-author')
+    await expect(badge).toHaveText(OWNER.name)
+    await page.reload()
+    await expect(badge).toHaveText(OWNER.name)
+  } finally {
+    releaseSave()
+    await ctx.close()
+  }
+})
+
 test('the whiteboard timer follows the workshop across sessions and reconnects', async ({ browser }) => {
   const ctx = await browser.newContext({ storageState: ownerState })
   const owner = await ctx.newPage()

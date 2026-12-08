@@ -218,6 +218,12 @@ Without the command, back up the same two things yourself, at the same point in 
 2. **Attachments**: `WIKICRAFT_DATA_DIR/blobs` (local storage), or the S3 bucket (turn on
    versioning there).
 
+WikiCraft's backup command and Space backups omit private whiteboard rounds and their unrevealed
+drafts. Revealed notes are backed up with the board once saved. Full PostgreSQL snapshots, WAL
+archives and unrestricted dumps can contain private drafts. If you use a logical dump and want the
+same behavior as a WikiCraft backup, add `--exclude-table-data='*.whiteboard_note_rounds'` and
+`--exclude-table-data='*.whiteboard_private_notes'` to `pg_dump`.
+
 The search index (`WIKICRAFT_DATA_DIR/index`) doesn't need a backup: it rebuilds itself when it is
 missing (or run `wikicraft reindex`). To restore such a backup: restore the database dump and the
 files, then start WikiCraft.

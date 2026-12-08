@@ -170,6 +170,7 @@ async fn main() -> anyhow::Result<()> {
             let bind = cli.config.bind;
             let state = AppState::new(cli.config).await?;
             tokio::spawn(wikicraft::collab::persist_loop(state.clone()));
+            tokio::spawn(wikicraft::routes::whiteboard_notes::maintain(state.clone()));
             wikicraft::cluster::spawn(&state);
             wikicraft::jobs::spawn_worker(&state);
             wikicraft::schema_upgrade::spawn(&state);

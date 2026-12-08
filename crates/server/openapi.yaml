@@ -3102,6 +3102,144 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /pages/{id}/private-notes:
+    get:
+      tags:
+      - Pages
+      summary: Read the current whiteboard round and only your own unrevealed draft notes (editors)
+      operationId: get_pages_id_private_notes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: &id012
+                oneOf:
+                - type: 'null'
+                - type: object
+                  properties:
+                    id: *id002
+                    anonymous: *id003
+                    status:
+                      enum:
+                      - open
+                      - revealing
+                      - revealed
+                    canModerate: *id003
+                    notes:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          id: *id002
+                          text: *id001
+                          x: &id011
+                            type: number
+                            minimum: -1000000
+                            maximum: 1000000
+                          y: *id011
+                    revealedIds:
+                      type: array
+                      items: *id002
+        4XX:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+      - Pages
+      summary: Start a private note round, edit your drafts, or moderate the round (editors)
+      operationId: post_pages_id_private_notes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - type: object
+                properties:
+                  action:
+                    const: start
+                  anonymous: *id003
+                required:
+                - action
+                - anonymous
+              - type: object
+                properties:
+                  action:
+                    const: save
+                  roundId: *id002
+                  noteId: *id002
+                  text:
+                    type: string
+                    minLength: 1
+                    maxLength: 280
+                  x: *id011
+                  y: *id011
+                  appearance:
+                    type: object
+                    properties:
+                      shape:
+                        type: object
+                      label:
+                        type: object
+                required:
+                - action
+                - roundId
+                - noteId
+                - text
+                - x
+                - y
+              - type: object
+                properties:
+                  action:
+                    const: delete
+                  roundId: *id002
+                  noteId: *id002
+                required:
+                - action
+                - roundId
+                - noteId
+              - type: object
+                properties:
+                  action:
+                    enum:
+                    - reveal
+                    - cancel
+                  roundId: *id002
+                required:
+                - action
+                - roundId
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: *id012
+        '409':
+          description: The round is closed or one is already active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        4XX:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /me/drafts:
     get:
       tags:
@@ -3800,7 +3938,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema: &id011
+              schema: &id013
                 type: object
                 properties:
                   status:
@@ -3851,7 +3989,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema: *id011
+              schema: *id013
         4XX:
           description: Error
           content:
@@ -5137,7 +5275,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema: &id012
+              schema: &id014
                 type: object
                 properties:
                   mode: *id001
@@ -5220,7 +5358,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema: *id012
+              schema: *id014
         4XX:
           description: Error
           content:
@@ -6530,7 +6668,7 @@ paths:
           description: Started
           content:
             application/json:
-              schema: &id013
+              schema: &id015
                 type: object
                 properties:
                   id: *id002
@@ -6564,7 +6702,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema: *id013
+              schema: *id015
         4XX:
           description: Error
           content:
@@ -6617,7 +6755,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema: *id013
+              schema: *id015
         4XX:
           description: Error
           content:
@@ -6945,7 +7083,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema: &id014
+              schema: &id016
                 type: object
                 properties:
                   publicLinks: *id003
@@ -7007,13 +7145,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: *id014
+            schema: *id016
       responses:
         '200':
           description: OK
           content:
             application/json:
-              schema: *id014
+              schema: *id016
         4XX:
           description: Error
           content:
@@ -7031,7 +7169,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema: *id014
+              schema: *id016
         4XX:
           description: Error
           content:

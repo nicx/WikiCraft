@@ -166,6 +166,21 @@ op("/pages/{id}/timer", "post", "Pages", "Control the shared countdown on a whit
        obj({"revision": num, "action": {"enum": ["pause", "resume", "extend", "reset"]}}, ["revision", "action"]),
    ]}), res={**resp(S("WhiteboardTimer")), **resp(S("Error"), "409", "The timer changed or does not accept this action")},
    desc="Use the latest revision. Extend adds one minute, up to two hours remaining. Reset clears the timer.")
+note_position = {"type": "number", "minimum": -1000000, "maximum": 1000000}
+private_note_round = {"oneOf": [{"type": "null"}, obj({
+    "id": uuid, "anonymous": boolean, "status": {"enum": ["open", "revealing", "revealed"]},
+    "canModerate": boolean, "notes": arr(obj({"id": uuid, "text": txt, "x": note_position, "y": note_position})), "revealedIds": arr(uuid),
+})]}
+op("/pages/{id}/private-notes", "get", "Pages", "Read the current whiteboard round and only your own unrevealed draft notes (editors)", res=resp(private_note_round))
+op("/pages/{id}/private-notes", "post", "Pages", "Start a private note round, edit your drafts, or moderate the round (editors)",
+   req=body({"oneOf": [
+       obj({"action": {"const": "start"}, "anonymous": boolean}, ["action", "anonymous"]),
+        obj({"action": {"const": "save"}, "roundId": uuid, "noteId": uuid, "text": {"type": "string", "minLength": 1, "maxLength": 280}, "x": note_position, "y": note_position,
+             "appearance": obj({"shape": {"type": "object"}, "label": {"type": "object"}})}, ["action", "roundId", "noteId", "text", "x", "y"]),
+       obj({"action": {"const": "delete"}, "roundId": uuid, "noteId": uuid}, ["action", "roundId", "noteId"]),
+       obj({"action": {"enum": ["reveal", "cancel"]}, "roundId": uuid}, ["action", "roundId"]),
+   ]}), res={**resp(private_note_round), **resp(S("Error"), "409", "The round is closed or one is already active")},
+   desc="x and y are the note's top-left coordinates in the drawing scene, revealed as placed. Reveal and cancel are limited to the round starter or a space administrator with edit access. A successful reveal retry does not insert notes again.")
 op("/me/drafts", "get", "Account", "My unpublished drafts", res=resp(arr(obj({"id": uuid, "title": txt, "spaceKey": txt, "spaceName": txt, "updatedAt": dt}))))
 op("/pages/{id}/backlinks", "get", "Pages", "Pages that link to this page (links, included pages, page-link properties), among the pages the caller may see", res=resp(obj({"pages": arr(obj({"id": uuid, "title": txt, "icon": {"type": ["string", "null"]}, "kind": txt, "spaceKey": txt, "spaceName": txt, "via": {"enum": ["link", "include", "property"]}}))})), public=True)
 op("/pages/{id}/viewers", "get", "Pages", "Who viewed the page and when (editors; only when an admin turned on the viewer list)", res=resp(arr(obj({"userId": uuid, "name": txt, "lastViewed": {"type": "string", "format": "date"}, "views": num}))))

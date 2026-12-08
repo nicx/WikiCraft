@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, SlidersHorizontal, Timer } from 'lucide-react'
 import { api, ApiError } from '../api'
@@ -19,7 +19,7 @@ async function sampleTimer(request: Promise<TimerSnapshot>) {
   return { ...snapshot, sampledAt: (start + performance.now()) / 2 }
 }
 
-export default function WhiteboardTimer({ pageId, editing }: { pageId: string; editing: boolean }) {
+export default function WhiteboardTimer({ pageId, editing, children }: { pageId: string; editing: boolean; children?: ReactNode }) {
   const qc = useQueryClient()
   const toast = useToast()
   const path = `/pages/${pageId}/timer`
@@ -67,17 +67,18 @@ export default function WhiteboardTimer({ pageId, editing }: { pageId: string; e
     return () => document.removeEventListener('pointerdown', dismiss, true)
   }, [editing])
 
-  if (!timer || (!editing && timer.status === 'idle') || (error instanceof ApiError && [401, 403, 404].includes(error.status))) return null
-  const remaining = Math.max(0, Math.ceil((timer.remainingMs - (running ? Math.max(0, tick - timer.sampledAt) : 0)) / 1000))
-  const status = running && remaining === 0 ? 'finished' : timer.status
+  const visibleTimer = !(error instanceof ApiError && [401, 403, 404].includes(error.status)) ? timer : undefined
+  if (!editing && (!visibleTimer || visibleTimer.status === 'idle')) return null
+  const remaining = visibleTimer ? Math.max(0, Math.ceil((visibleTimer.remainingMs - (running ? Math.max(0, tick - visibleTimer.sampledAt) : 0)) / 1000)) : 0
+  const status = running && remaining === 0 ? 'finished' : visibleTimer?.status ?? 'idle'
   const time = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`
   const duration = Number(minutes)
   const disabled = command.isPending || !!error
   const canStart = !disabled && Number.isInteger(duration) && duration >= 1 && duration <= 120
-  const send = (input: TimerCommand) => command.mutate({ ...input, revision: timer.revision })
+  const send = (input: TimerCommand) => { if (visibleTimer) command.mutate({ ...input, revision: visibleTimer.revision }) }
 
   return <div className="whiteboard-workshop">
-    {status !== 'idle' && <div className="whiteboard-timer-status">
+    {visibleTimer && status !== 'idle' && <div className="whiteboard-timer-status">
       <Timer size={16} aria-hidden="true" />
       <span className="timer-remaining" role="timer" aria-label={t('Time remaining')}>{time}</span>
       <span role="status">
@@ -95,13 +96,14 @@ export default function WhiteboardTimer({ pageId, editing }: { pageId: string; e
       <summary ref={trigger} className="btn workshop-trigger">
         <SlidersHorizontal size={16} aria-hidden="true" /> {t('Workshop')} <ChevronDown size={14} aria-hidden="true" />
       </summary>
-      <div className="dropdown menu workshop-panel" role="group" aria-label={t('Whiteboard timer')}>
+      <div className="dropdown menu workshop-panel">
+        {visibleTimer && <div role="group" aria-label={t('Whiteboard timer')}>
         <div className="workshop-panel-title">{t('Whiteboard timer')}</div>
-        {(status === 'idle' || status === 'finished') && <form className="workshop-timer-form" onSubmit={(e) => {
+        {(status === 'idle' || status === 'finished') && <form className="workshop-start-form" onSubmit={(e) => {
           e.preventDefault()
           if (canStart) send({ action: 'start', seconds: duration * 60 })
         }}>
-          <label className="row small">
+          <label className="small">
             {t('Duration (minutes)')}
             <input className="input input-sm timer-duration" type="number" min={1} max={120} step={1} required
               value={minutes} onChange={(e) => setMinutes(e.target.value)} />
@@ -123,6 +125,8 @@ export default function WhiteboardTimer({ pageId, editing }: { pageId: string; e
             {t('Reset timer')}
           </button>}
         </div>
+        </div>}
+        {children}
       </div>
     </details>}
   </div>

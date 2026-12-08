@@ -107,6 +107,7 @@ pub struct Room {
     pub page_id: Uuid,
     whiteboard: bool,
     doc: Mutex<yrs::Doc>,
+    save_lock: tokio::sync::Mutex<()>,
     presence: Mutex<Presence>,
     tx: broadcast::Sender<(u64, Arc<Vec<u8>>)>,
     conns: AtomicUsize,
@@ -136,6 +137,7 @@ impl Room {
             page_id,
             whiteboard,
             doc: Mutex::new(doc),
+            save_lock: tokio::sync::Mutex::new(()),
             presence: Mutex::new(Presence::default()),
             tx,
             conns: AtomicUsize::new(0),
@@ -211,17 +213,45 @@ impl Room {
         }
     }
 
-    /// Applies a document update from another replica and fans it out to local clients.
-    pub fn apply_remote_update(&self, update: &[u8]) {
-        let changed = match Update::decode_v1(update) {
+    fn apply_document_update(&self, update: &[u8]) -> bool {
+        match Update::decode_v1(update) {
             Ok(u) => self.with_doc(|d| {
                 let before = d.transact().state_vector();
                 let ok = d.transact_mut().apply_update(u).is_ok();
                 ok && d.transact().state_vector() != before
             }),
             Err(_) => false,
-        };
-        if changed {
+        }
+    }
+
+    pub fn prepare_note_reveal(&self, notes: &[crate::whiteboard::RevealedNote]) -> anyhow::Result<Vec<u8>> {
+        let shadow = ydoc::new_doc();
+        let stored = self.with_doc(ydoc::encode_state);
+        ydoc::apply_update(&shadow, &stored).map_err(|e| anyhow::anyhow!("could not copy whiteboard state: {e}"))?;
+        crate::whiteboard::insert_revealed_notes(&shadow, notes)
+    }
+
+    /// A server-authored edit uses the same update and attribution as a normal room edit.
+    pub async fn publish_note_reveal(&self, state: &AppState, update: &[u8], editor: Option<Uuid>) -> anyhow::Result<()> {
+        if self.closed.load(Ordering::SeqCst) {
+            anyhow::bail!("whiteboard room closed during reveal");
+        }
+        if self.apply_document_update(update) {
+            self.mark_edited(editor);
+            self.publish(crate::cluster::KIND_DOC, update);
+            let msg = Message::Sync(SyncMessage::Update(update.to_vec())).encode_v1();
+            let _ = self.tx.send((0, Arc::new(msg)));
+        }
+        // Save even on a retry: a previous attempt may have applied the update to the room
+        // but stopped before storing it. The version helper deduplicates unchanged content.
+        save(state, self, editor, true).await?;
+        crate::routes::pages::create_version(state, self.page_id, editor, None).await?;
+        Ok(())
+    }
+
+    /// Applies a document update from another replica and fans it out to local clients.
+    pub fn apply_remote_update(&self, update: &[u8]) {
+        if self.apply_document_update(update) {
             let msg = Message::Sync(SyncMessage::Update(update.to_vec())).encode_v1();
             let _ = self.tx.send((0, Arc::new(msg)));
         }
@@ -435,6 +465,10 @@ pub async fn persist_with(state: &AppState, room: &Room, auto_version: bool) -> 
 /// `edited`: people changed it (else only [`Room::system_change`]s): bumps `updated_at` and
 /// notifies mentioned people.
 async fn save(state: &AppState, room: &Room, editor: Option<Uuid>, edited: bool) -> anyhow::Result<()> {
+    let _save = room.save_lock.lock().await;
+    if room.closed.load(Ordering::SeqCst) {
+        anyhow::bail!("room closed before save");
+    }
     let res: anyhow::Result<Node> = async {
         let mut tx = state.db.begin().await?;
         if state.relay.is_some() {
