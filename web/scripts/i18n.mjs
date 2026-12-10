@@ -83,10 +83,13 @@ if (cmd === 'extract') {
   fs.writeFileSync(path.join(localesDir, 'messages.json'), JSON.stringify(keys, null, 1) + '\n')
   console.log(`${keys.length} messages`)
 } else if (cmd === 'check') {
-  const langs = codes.length ? codes : fs.readdirSync(localesDir).filter((f) => /^[a-z]{2}\.json$/.test(f) && f !== 'en.json').map((f) => f.slice(0, 2))
+  const langs = codes.length ? codes : fs.readdirSync(localesDir).filter((f) => /^[a-z]{2}(?:-x-[a-z]+)?\.json$/.test(f) && f !== 'en.json').map((f) => f.slice(0, -5))
   let bad = false
   for (const code of langs) {
-    const cat = JSON.parse(fs.readFileSync(path.join(localesDir, `${code}.json`), 'utf8'))
+    const overrides = JSON.parse(fs.readFileSync(path.join(localesDir, `${code}.json`), 'utf8'))
+    const [base] = code.split('-x-')
+    const isVariant = base !== code
+    const cat = isVariant ? { ...JSON.parse(fs.readFileSync(path.join(localesDir, `${base}.json`), 'utf8')), ...overrides } : overrides
     const missing = keys.filter((k) => !(k in cat))
     const unused = Object.keys(cat).filter((k) => !keys.includes(k))
     // placeholders must survive translation
@@ -98,7 +101,7 @@ if (cmd === 'extract') {
     console.log(`${code}: ${keys.length - missing.length}/${keys.length} translated, ${unused.length} unused, ${broken.length} with lost placeholders`)
     for (const k of missing.slice(0, 20)) console.log(`  missing: ${k}`)
     for (const k of broken.slice(0, 20)) console.log(`  placeholders: ${k}`)
-    if (missing.length || broken.length) bad = true
+    if (missing.length || broken.length || (isVariant && unused.length)) bad = true
   }
   process.exit(bad ? 1 : 0)
 } else {

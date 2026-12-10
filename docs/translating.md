@@ -24,12 +24,17 @@ is the key, so a catalog is a plain map:
 The languages offered are listed in `web/src/i18n.ts` (`LANGUAGES`, with `rtl: true` for Arabic and
 Hebrew, which turn the layout around) and on the server in `routes/branding.rs` (`LANGUAGES`).
 
+German addresses readers as *du* in `de.json`, including when German is detected from the
+browser or already saved as `de`. The optional *Deutsch (Sie)* (`de-x-sie.json`) overrides
+only the messages that address readers differently. Add both versions when translating a new
+message that addresses the reader. The formal variant shares the German date and number formats.
+
 ## Workflow
 
 ```sh
 cd web
 node scripts/i18n.mjs extract     # src/locales/messages.json: every text the interface uses
-node scripts/i18n.mjs check de    # what's missing in de.json, and translations that lost a placeholder
+node scripts/i18n.mjs check de de-x-sie fr    # catalog coverage and placeholders, including German overrides
 ```
 
 Code wraps interface text in `t()` (`import { t } from '../i18n'`): `t('Saved')`,

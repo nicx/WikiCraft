@@ -261,10 +261,11 @@ async fn mails_are_written_in_the_recipients_language() {
     assert_eq!(st, 200, "{body}");
     assert_eq!(app.put(&lea, "/me/profile", json!({"language": "de"})).await.0, 200);
     assert_eq!(app.post(&client(), "/auth/forgot", json!({"email": invitee})).await.0, 204);
-    let text = mail_to(&invitee, "Setzen Sie Ihr WikiCraft-Passwort zurück").await;
-    assert!(text.starts_with("Hallo Lea,") && text.contains("Jemand (hoffentlich Sie)"), "{text}");
+    let text = mail_to(&invitee, "Setz dein WikiCraft-Passwort zurück").await;
+    assert!(text.starts_with("Hallo Lea,") && text.contains("Jemand (hoffentlich du)"), "{text}");
 
-    // notification digests too
+    // an explicit formal choice also applies to notification digests
+    assert_eq!(app.put(&lea, "/me/profile", json!({"language": "de-x-sie"})).await.0, 200);
     let lea_id = app.get(&lea, "/me").await.1["user"]["id"].as_str().unwrap().to_string();
     app.post(&owner, "/spaces", json!({"key": "LANG", "name": "Lang"})).await;
     let (st, _) = app

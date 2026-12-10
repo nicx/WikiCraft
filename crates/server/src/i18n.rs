@@ -17,6 +17,7 @@ use crate::app::AppState;
 const CATALOGS: &[(&str, &str)] = &[
     ("en", include_str!("../../../web/src/locales/en.json")),
     ("de", include_str!("../../../web/src/locales/de.json")),
+    ("de-x-sie", include_str!("../../../web/src/locales/de-x-sie.json")),
     ("fr", include_str!("../../../web/src/locales/fr.json")),
 ];
 
@@ -24,14 +25,20 @@ type Catalog = HashMap<String, Value>;
 
 fn catalogs() -> &'static HashMap<&'static str, Catalog> {
     static CATALOGS_PARSED: OnceLock<HashMap<&'static str, Catalog>> = OnceLock::new();
-    CATALOGS_PARSED.get_or_init(|| CATALOGS.iter().map(|(code, json)| (*code, serde_json::from_str(json).unwrap_or_default())).collect())
+    CATALOGS_PARSED.get_or_init(|| {
+        let mut catalogs: HashMap<_, Catalog> = CATALOGS.iter().map(|(code, json)| (*code, serde_json::from_str(json).unwrap_or_default())).collect();
+        let mut formal = catalogs["de"].clone();
+        formal.extend(catalogs.remove("de-x-sie").unwrap_or_default());
+        catalogs.insert("de-x-sie", formal);
+        catalogs
+    })
 }
 
 /// `code` if the server can write in it (English or a built-in catalog).
 pub fn supported(code: &str) -> Option<&'static str> {
-    let code = code.trim().to_ascii_lowercase();
-    let base = code.split(['-', '_']).next().unwrap_or("");
-    CATALOGS.iter().map(|(c, _)| *c).find(|c| *c == base)
+    let code = code.trim().to_ascii_lowercase().replace('_', "-");
+    let base = code.split('-').next().unwrap_or("");
+    CATALOGS.iter().map(|(c, _)| *c).find(|c| *c == code).or_else(|| CATALOGS.iter().map(|(c, _)| *c).find(|c| *c == base))
 }
 
 /// The first supported language of an `Accept-Language` header (`de-CH,de;q=0.9,en;q=0.8`).
@@ -91,6 +98,7 @@ pub fn tr_n(lang: &str, key: &str, count: i64, vars: &[(&str, &str)]) -> String 
 /// `long` the month in full (`7 December 2026`).
 pub fn date(lang: &str, d: chrono::NaiveDate, long: bool) -> String {
     use chrono::Datelike;
+    let lang = if lang == "de-x-sie" { "de" } else { lang };
     const MONTHS: [(&str, [&str; 12], [&str; 12]); 3] = [
         (
             "en",
@@ -163,6 +171,18 @@ mod tests {
     }
 
     #[test]
+    fn german_address_variants_share_neutral_messages() {
+        let vars = &[("name", "Ana")];
+        let greeting = "Good to see you, {name}";
+        assert_eq!(tr("de", greeting, vars), "Schön, dich zu sehen, Ana");
+        assert_eq!(tr("de-x-sie", greeting, vars), "Schön, Sie zu sehen, Ana");
+        assert_eq!(tr("de-x-sie", "Save", &[]), tr("de", "Save", &[]));
+        let link = "The link is valid for {count} hours. If you didn't ask for this, ignore this e-mail.";
+        assert!(tr_n("de", link, 2, &[]).contains("Wenn du"));
+        assert!(tr_n("de-x-sie", link, 2, &[]).contains("Wenn Sie"));
+    }
+
+    #[test]
     fn plural_forms() {
         assert_eq!(tr_n("en", "{count} updates in WikiCraft", 3, &[]), "3 updates in WikiCraft");
         assert_eq!(tr_n("de", "The invitation is valid for {count} days.", 1, &[]), "Die Einladung ist 1 Tag gültig.");
@@ -176,6 +196,7 @@ mod tests {
         let d = chrono::NaiveDate::from_ymd_opt(2026, 12, 7).unwrap();
         assert_eq!(date("en", d, false), "7 Dec 2026");
         assert_eq!(date("de", d, true), "7. Dezember 2026");
+        assert_eq!(date("de-x-sie", d, true), date("de", d, true));
         assert_eq!(date("fr", d, false), "7 déc. 2026");
         assert_eq!(date("xx", d, true), "7 December 2026");
     }
@@ -188,5 +209,6 @@ mod tests {
         assert_eq!(from_accept_language(Some("es")), None);
         assert_eq!(from_accept_language(None), None);
         assert_eq!(supported("FR"), Some("fr"));
+        assert_eq!(supported("DE-X-SIE"), Some("de-x-sie"));
     }
 }

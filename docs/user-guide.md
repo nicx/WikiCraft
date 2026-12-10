@@ -202,6 +202,8 @@ follows the device, including its "more contrast" setting.
 
 *Settings → Appearance → Language* sets the language of the interface (menus, buttons, messages)
 for you; without a choice WikiCraft uses the workspace's default language, else your browser's.
+German uses informal *du* by default. Choose *Deutsch (Sie)* for formal address in the interface,
+e-mails and exports.
 Dates and "3 h ago" follow it too. Pages themselves stay in the language they were written in.
 
 ## People

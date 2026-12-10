@@ -1825,3 +1825,29 @@ test('main screens, admin pages and dialogs have no serious accessibility violat
   await anon.close()
   expect(problems.length, `accessibility violations:\n\n${problems.join('\n\n')}\n`).toBe(0)
 })
+
+test('German defaults to Du, with Sie available as a saved language', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: ownerState, locale: 'de-DE' })
+  const page = await ctx.newPage()
+  const heading = page.getByRole('heading', { level: 1 })
+  await page.goto('/')
+  await expect(heading).toHaveText('Schön, dich zu sehen, Olivia')
+
+  await page.goto('/settings')
+  const language = page.locator('#language')
+  await expect(language.locator('option[value="de"]')).toHaveText('Deutsch (Du)')
+  await expect(language.locator('option[value="de-x-sie"]')).toHaveText('Deutsch (Sie)')
+  const reloaded = page.waitForEvent('load')
+  await language.selectOption('de-x-sie')
+  await reloaded
+  await expect(language).toHaveValue('de-x-sie')
+  await ctx.close()
+
+  // A fresh browser without a remembered language still reads the saved profile choice.
+  const fresh = await browser.newContext({ storageState: ownerState, locale: 'de-DE' })
+  const home = await fresh.newPage()
+  await home.goto('/')
+  await expect(home.getByRole('heading', { level: 1 })).toHaveText('Schön, Sie zu sehen, Olivia')
+  await expect(home.locator('html')).toHaveAttribute('lang', 'de')
+  await fresh.close()
+})

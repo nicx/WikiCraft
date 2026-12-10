@@ -1748,9 +1748,11 @@ async fn interface_language() {
     assert!(known.contains("de") && known.contains("fr"), "{err}");
     assert_eq!(err["message"], format!("language must be one of {known}"));
     assert_eq!(app.get(&member, "/me").await.1["workspace"]["defaultLanguage"], "de");
+    assert_eq!(app.put(&member, "/admin/workspace", json!({"defaultLanguage": "de-x-sie"})).await.0, 403);
+    assert_eq!(app.put(&owner, "/admin/workspace", json!({"defaultLanguage": "de-x-sie"})).await.1["defaultLanguage"], "de-x-sie");
     // … and the person's own choice, which an empty value clears
-    assert_eq!(app.put(&member, "/me/profile", json!({"language": "fr"})).await.0, 200);
-    assert_eq!(app.get(&member, "/me").await.1["language"], "fr");
+    assert_eq!(app.put(&member, "/me/profile", json!({"language": "de-x-sie"})).await.0, 200);
+    assert_eq!(app.get(&member, "/me").await.1["language"], "de-x-sie");
     assert_eq!(app.put(&member, "/me/profile", json!({"language": "xx"})).await.0, 400);
     assert_eq!(app.put(&member, "/me/profile", json!({"language": ""})).await.0, 200);
     assert_eq!(app.get(&member, "/me").await.1["language"], Value::Null);

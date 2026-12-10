@@ -14,7 +14,8 @@ export interface Language {
 
 export const LANGUAGES: Language[] = [
   { code: 'en', name: 'English' },
-  { code: 'de', name: 'Deutsch' },
+  { code: 'de', name: 'Deutsch (Du)' },
+  { code: 'de-x-sie', name: 'Deutsch (Sie)' },
   { code: 'fr', name: 'Français' },
   { code: 'es', name: 'Español' },
   { code: 'pt', name: 'Português' },
@@ -30,7 +31,7 @@ export const LANGUAGES: Language[] = [
 
 type Entry = string | Partial<Record<Intl.LDMLPluralRule, string>>
 
-const loaders = import.meta.glob<{ default: Record<string, Entry> }>('./locales/[a-z][a-z].json')
+const loaders = import.meta.glob<{ default: Record<string, Entry> }>(['./locales/[a-z][a-z].json', './locales/de-x-sie.json'])
 
 /** The languages people can pick: English and the ones with a catalog. */
 export const AVAILABLE: Language[] = LANGUAGES.filter((l) => l.code === 'en' || `./locales/${l.code}.json` in loaders)
@@ -70,10 +71,12 @@ export function serverText(message: string, template?: unknown, vars?: unknown):
   return typeof entry === 'string' ? entry : message
 }
 
-/** A supported language code for `tag` (`de-CH` → `de`), or undefined. */
+/** A supported language code for `tag` (exact match first, then `de-CH` → `de`). */
 export function supported(tag: string | null | undefined): string | undefined {
   if (!tag) return undefined
-  const base = tag.toLowerCase().split(/[-_]/)[0]
+  const code = tag.toLowerCase().replaceAll('_', '-')
+  if (AVAILABLE.some((l) => l.code === code)) return code
+  const base = code.split('-')[0]
   return AVAILABLE.some((l) => l.code === base) ? base : undefined
 }
 
@@ -102,14 +105,16 @@ export function rememberLanguage(code: string) {
 /** Loads a language's catalog and applies it (document language and direction too). */
 export async function loadLanguage(code: string): Promise<void> {
   const lang = LANGUAGES.find((l) => l.code === code) ?? LANGUAGES[0]
-  const loader = loaders[`./locales/${lang.code}.json`]
+  const base = lang.code === 'de-x-sie' ? 'de' : lang.code
   try {
-    catalog = loader ? (await loader()).default : {}
+    const baseCatalog = (await loaders[`./locales/${base}.json`]?.())?.default ?? {}
+    const variant = base === lang.code ? undefined : (await loaders[`./locales/${lang.code}.json`]()).default
+    catalog = variant ? { ...baseCatalog, ...variant } : baseCatalog
   } catch {
     catalog = {}
   }
   current = lang.code
-  plurals = new Intl.PluralRules(lang.code)
-  document.documentElement.lang = lang.code
+  plurals = new Intl.PluralRules(base)
+  document.documentElement.lang = base
   document.documentElement.dir = lang.rtl ? 'rtl' : 'ltr'
 }
